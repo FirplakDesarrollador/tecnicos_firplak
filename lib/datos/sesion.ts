@@ -13,6 +13,8 @@ export type Usuario = {
   nombre: string;
   rol: string | null;
   correo: string;
+  nombres: string;
+  apellidos: string;
 };
 
 export type Sesion =
@@ -47,6 +49,8 @@ export const obtenerSesion = cache(async (): Promise<Sesion> => {
       data.correo,
     rol: data.rol ?? null,
     correo: data.correo,
+    nombres: data.nombres ?? "",
+    apellidos: data.apellidos ?? "",
   };
   return esRolConocido(usuario.rol) ? { estado: "ok", usuario } : { estado: "sin_rol", usuario };
 });

@@ -224,3 +224,23 @@ En `home_page_widget.dart` hay cuatro condiciones que dan un módulo a una perso
 4. Inventario almacenes: el correo de otra persona del área comercial.
 
 No se copiaron al código. Para conservar esos accesos, hay que asignar a esas personas el rol correcto en `Usuarios.rol` o decidir agregar el rol a la lista del módulo en `lib/permisos.ts`.
+
+## 9. Solicitar servicio (`/solicitar-servicio`)
+
+Copia de `pages/solicitar_servicio` y sus buscadores (`buscador_cliente_copy`, `buscador_cliente_final`, `crear_cliente_final`, `buscador_productos`, `buscador_repuestos`, `adjuntos`).
+
+- **Consecutivo:** `[F]` + 3 letras de `Usuarios.nombres` + 3 de `apellidos` + las 4 primeras del tipo con mayúscula inicial + `nuevo_consecutivo` (vista leída al abrir la página). "F" si es facturado. Antes de insertar se comprueba que el consecutivo no exista (FlutterFlow no lo hace).
+- **Campos según el tipo:** "¿Es facturado?" solo para entregas, mantenimientos, instalaciones y visitas (el tipo `reparacion_y_mantenimiento_(facturado)` siempre es facturado). "Decisión del cliente" para reposiciones, quebrados y errores de pedido; si no se elige, se guarda `No aplica`. Repuestos obligatorios con kit o repuesto.
+- **Cliente o sala:** búsqueda en `query_ubicaciones` por cliente, NIT, NIT del cliente o dirección. Debe tener dirección, contacto y teléfono. En E-commerce no se pide y se usa `ubicacion_id = 2126`, como FlutterFlow.
+- **Cliente final:** obligatorio si "aplica cliente final" o E-commerce. Búsqueda en `query_consumidores` por cédula o nombre desde 4 caracteres. "Crear cliente final" inserta en `Consumidores` (`cedula`, `contacto`, `telefono`, `direccion`, `descripcion_direccion`, `ciudad_id`, `correo_electronico`, `created_at`) con las validaciones de FlutterFlow; además se evita una cédula repetida.
+- **Escrituras al guardar:** `Servicios` (consecutivo, `numero_de_pedido`, `comercial_id` = usuario, `consumidor_id`, `estado = true`, `ubicacion_id`, `coordinador_id` del cliente final o de la sala, `tipo_de_servicio`, `canal_de_venta`, `facturado`, `sharepoint_uid` aleatorio, `creado_desde = supabase`, `decision_cliente`, las tres aprobaciones en JSON con `Pendiente` o `No_aplica`, `aplica_tecnico`, `asesor_mac_id`, `service_parent_id`, `soportes_pago`); luego `Comentarios` tipo `solicitud_servicio` con las observaciones (mínimo 30 caracteres) y las fotos; `productos_servicios` y `Repuestos_Servicios` con su cantidad.
+- **Aprobaciones:** director pendiente para visitas, atenciones e instalaciones no facturadas; logística pendiente para quebrados, errores, logística y reposiciones (y entonces `aplica_tecnico = false`); mac pendiente para garantías.
+- **Fotos:** se suben a `servicios/{consecutivo}/documentos/`. Cada foto se puede marcar como soporte de pago (columna `soportes_pago`). El tipo no se puede cambiar con fotos adjuntas, porque cambiaría la carpeta.
+- **Distribuidores:** en FlutterFlow ven otro formulario (`solicitarservicio_distribuidor`) cuyo botón no guarda nada (`print`). Aquí ven un aviso de que aún no está disponible.
+
+Diferencias y pendientes:
+
+- Las escrituras no van en una transacción (FlutterFlow tampoco). Si falla algo después de crear el servicio, se avisa con el consecutivo. Una función en la base que haga todo junto sería lo correcto; queda pendiente.
+- `asesor_mac_id` excluye a los usuarios 26, 6 y 66, escritos en el código de FlutterFlow. Se copió igual (`MAC_SIN_ASESORIA`); conviene decidir si debe ser una regla por rol.
+- `service_parent_id` solo se llena en FlutterFlow cuando la solicitud se abre desde el detalle de otro servicio; aquí queda en `null` hasta construir ese detalle.
+- `nuevo_consecutivo` se lee al abrir la página; dos personas al mismo tiempo pueden tomar el mismo número (igual que en FlutterFlow). El chequeo de repetido evita el duplicado, pero la segunda debe volver a abrir la página.

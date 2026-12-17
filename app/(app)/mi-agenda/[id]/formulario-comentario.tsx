@@ -26,6 +26,7 @@ import {
   tipoDocumento,
 } from "@/lib/visitas";
 import { guardarComentario, type TipoComentario } from "../acciones";
+import { marcaMicros, reducirImagen } from "../../componentes/subida";
 
 const TEXTOS: Record<TipoComentario, { titulo: string; ayuda: string; boton: string }> = {
   diagnostico_servicio: {
@@ -40,28 +41,7 @@ const TEXTOS: Record<TipoComentario, { titulo: string; ayuda: string; boton: str
   },
 };
 
-/** Fotos reducidas a 1280 × 720 como máximo, igual que FlutterFlow. */
-const ANCHO_MAXIMO = 1280;
-const ALTO_MAXIMO = 720;
-
 type Adjunto = { url: string; nombre: string };
-
-function marcaMicros() {
-  return Math.round((performance.timeOrigin + performance.now()) * 1000);
-}
-
-async function reducirImagen(archivo: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(archivo);
-  const escala = Math.min(1, ANCHO_MAXIMO / bitmap.width, ALTO_MAXIMO / bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * escala);
-  canvas.height = Math.round(bitmap.height * escala);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return new Promise((resolver, rechazar) =>
-    canvas.toBlob((b) => (b ? resolver(b) : rechazar(new Error("imagen"))), "image/jpeg", 0.85),
-  );
-}
 
 export function FormularioComentario({
   visitaId,
