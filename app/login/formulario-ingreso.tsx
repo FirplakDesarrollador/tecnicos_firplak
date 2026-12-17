@@ -2,11 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { mensajeErrorIngreso } from "@/lib/errores-ingreso";
 
+// Campo del manual (7.4): fondo blanco, borde sage de 1 px (3:1), radio de 8 px.
 const CAMPO =
-  "h-13 w-full rounded-xl border border-veta bg-superficie px-4 text-base text-tinta outline-none transition-[border-color,box-shadow] placeholder:text-tinta-suave/70 focus:border-agua focus:ring-3 focus:ring-agua/20 disabled:opacity-60";
+  "h-12 w-full rounded-sm border border-borde-control bg-superficie px-4 text-base text-texto transition-colors duration-[120ms] placeholder:text-texto-suave/80 hover:border-sage-700 focus:border-navy-700 disabled:cursor-not-allowed disabled:opacity-45 aria-invalid:border-danger";
 
 export function FormularioIngreso({ siguiente }: { siguiente: string }) {
   const router = useRouter();
@@ -21,7 +23,7 @@ export function FormularioIngreso({ siguiente }: { siguiente: string }) {
     const contrasena = String(datos.get("contrasena") ?? "");
 
     if (!correo || !contrasena) {
-      setError("Escriba su correo y su contraseña.");
+      setError("Escribe tu correo y tu contraseña.");
       return;
     }
 
@@ -45,16 +47,18 @@ export function FormularioIngreso({ siguiente }: { siguiente: string }) {
       router.refresh();
     } catch {
       setError(
-        "No pudimos conectarnos. Revise su conexión a internet e intente de nuevo.",
+        "No pudimos conectarnos. Revisa tu conexión a internet e intenta de nuevo.",
       );
       setCargando(false);
     }
   }
 
+  const describe = error ? "error-ingreso" : undefined;
+
   return (
-    <form onSubmit={alEnviar} className="mt-7 flex flex-col gap-5" noValidate>
+    <form onSubmit={alEnviar} className="mt-8 flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-2">
-        <label htmlFor="correo" className="text-sm font-semibold text-tinta">
+        <label htmlFor="correo" className="text-sm font-medium text-texto">
           Correo
         </label>
         <input
@@ -71,13 +75,13 @@ export function FormularioIngreso({ siguiente }: { siguiente: string }) {
           required
           disabled={cargando}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "error-ingreso" : undefined}
+          aria-describedby={describe}
           className={CAMPO}
         />
       </div>
 
       <div className="flex flex-col gap-2">
-        <label htmlFor="contrasena" className="text-sm font-semibold text-tinta">
+        <label htmlFor="contrasena" className="text-sm font-medium text-texto">
           Contraseña
         </label>
         <div className="relative">
@@ -93,7 +97,7 @@ export function FormularioIngreso({ siguiente }: { siguiente: string }) {
             required
             disabled={cargando}
             aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "error-ingreso" : undefined}
+            aria-describedby={describe}
             className={`${CAMPO} pr-14`}
           />
           <button
@@ -102,9 +106,14 @@ export function FormularioIngreso({ siguiente }: { siguiente: string }) {
             aria-label={verContrasena ? "Ocultar contraseña" : "Mostrar contraseña"}
             aria-pressed={verContrasena}
             aria-controls="contrasena"
-            className="absolute top-1/2 right-1 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-tinta-suave transition-colors hover:text-tinta focus-visible:outline-3 focus-visible:outline-offset-0 focus-visible:outline-agua"
+            disabled={cargando}
+            className="absolute top-1/2 right-0.5 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-sm text-sage-700 transition-colors duration-[120ms] hover:bg-navy-50 hover:text-texto disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {verContrasena ? <IconoOjoTachado /> : <IconoOjo />}
+            {verContrasena ? (
+              <EyeOff size={20} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Eye size={20} strokeWidth={1.75} aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
@@ -113,9 +122,15 @@ export function FormularioIngreso({ siguiente }: { siguiente: string }) {
         <p
           id="error-ingreso"
           role="alert"
-          className="rounded-xl border border-error-borde bg-error-fondo px-4 py-3 text-sm leading-6 text-error-tinta"
+          className="flex items-start gap-3 rounded-sm border border-danger/25 bg-danger/10 px-4 py-3 text-sm leading-relaxed font-medium text-danger"
         >
-          {error}
+          <CircleAlert
+            size={18}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="mt-0.5 shrink-0"
+          />
+          <span>{error}</span>
         </p>
       ) : null}
 
@@ -123,13 +138,15 @@ export function FormularioIngreso({ siguiente }: { siguiente: string }) {
         type="submit"
         disabled={cargando}
         aria-busy={cargando}
-        className="mt-1 flex h-13 items-center justify-center gap-3 rounded-xl bg-agua px-6 text-base font-semibold text-sobre-agua transition-colors hover:bg-agua-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-agua disabled:cursor-wait disabled:opacity-80"
+        className="flex h-12 w-full items-center justify-center gap-2.5 rounded-sm bg-navy-700 px-4 text-[0.9375rem] font-medium text-white transition-colors duration-[120ms] hover:bg-navy-900 disabled:cursor-progress disabled:opacity-80"
       >
         {cargando ? (
           <>
-            <span
+            <LoaderCircle
+              size={18}
+              strokeWidth={1.75}
               aria-hidden="true"
-              className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
+              className="animate-spin"
             />
             Ingresando…
           </>
@@ -138,25 +155,5 @@ export function FormularioIngreso({ siguiente }: { siguiente: string }) {
         )}
       </button>
     </form>
-  );
-}
-
-function IconoOjo() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}
-
-function IconoOjoTachado() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.5" />
-      <path d="M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
-      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
-      <path d="m3 3 18 18" />
-    </svg>
   );
 }

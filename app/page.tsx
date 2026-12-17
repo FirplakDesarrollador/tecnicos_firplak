@@ -1,50 +1,47 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { LogOut, Wrench } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { MODULOS } from "@/lib/modulos";
 import { cerrarSesion } from "./acciones";
-import { Marca } from "./componentes/marca";
+import { Logo } from "./componentes/logo";
+import { Pico } from "./componentes/pico";
 
 export default function Inicio() {
   return (
     <div className="flex flex-1 flex-col">
-      <header className="enchape pt-seguro px-seguro sticky top-0 z-10 text-white">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-1 py-3 lg:px-6">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <Marca className="h-8 w-8 shrink-0" />
-            <span className="expandida truncate text-lg font-bold tracking-tight">
-              Técnicos Firplak
-            </span>
+      <header className="sobre-marca pt-seguro px-seguro sticky top-0 z-10 bg-marca text-sobre-marca">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 py-3 sm:px-2 lg:px-4">
+          <div className="flex min-w-0 flex-1 items-center gap-4">
+            <Logo variante="wordmark" version="negativo" ancho={120} prioridad />
+            <span aria-hidden="true" className="h-5 w-px bg-sobre-marca-suave/50" />
+            <span className="truncate text-[0.9375rem] font-medium">Técnicos</span>
           </div>
-          <Suspense
-            fallback={<span className="h-11" aria-hidden="true" />}
-          >
+          <Suspense fallback={<span className="h-11" aria-hidden="true" />}>
             <SesionActual />
           </Suspense>
         </div>
       </header>
 
-      <main className="px-seguro pb-seguro mx-auto w-full max-w-5xl flex-1 pt-8 lg:px-6 lg:pt-12">
-        <h1 className="expandida text-3xl font-bold tracking-tight text-tinta sm:text-4xl">
-          Herramientas
-        </h1>
-        <p className="mt-2 max-w-prose text-base leading-7 text-tinta-suave">
-          Lo que necesita para su trabajo de instalación y servicio, en un solo
-          lugar.
+      <main className="px-seguro pb-seguro mx-auto w-full max-w-6xl flex-1 pt-8 sm:px-6 lg:px-8 lg:pt-12">
+        <h1 className="texto-h1 text-texto">Herramientas</h1>
+        <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-texto-suave">
+          Lo que necesitas para tu trabajo de instalación y servicio, en un
+          solo lugar.
         </p>
 
         {MODULOS.length > 0 ? (
-          <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {MODULOS.map((modulo) => (
               <li key={modulo.href}>
                 <Link
                   href={modulo.href}
-                  className="flex min-h-28 flex-col justify-between rounded-xl border border-veta bg-superficie p-5 transition-colors hover:border-agua focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-agua"
+                  className="flex min-h-28 flex-col justify-between rounded-md border border-borde bg-superficie p-5 shadow-sm transition-colors duration-[120ms] hover:bg-navy-50"
                 >
-                  <span className="text-lg font-semibold text-tinta">
+                  <span className="text-lg font-medium text-texto">
                     {modulo.titulo}
                   </span>
-                  <span className="mt-2 text-sm leading-6 text-tinta-suave">
+                  <span className="mt-2 text-sm leading-relaxed text-texto-suave">
                     {modulo.descripcion}
                   </span>
                 </Link>
@@ -52,15 +49,22 @@ export default function Inicio() {
             ))}
           </ul>
         ) : (
-          <div className="mt-8 rounded-xl border-2 border-dashed border-veta px-5 py-10 text-center sm:py-14">
-            <p className="text-base font-semibold text-tinta">
+          <section className="relative isolate mt-8 overflow-hidden rounded-md border border-borde bg-superficie px-5 py-10 shadow-sm sm:px-8 sm:py-14">
+            <Pico className="absolute -right-6 -bottom-10 -z-10 h-48 w-auto text-navy-700 opacity-[0.04] sm:h-64" />
+            <Wrench
+              size={24}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="text-sage-700"
+            />
+            <h2 className="mt-4 text-lg font-medium text-texto">
               Todavía no hay herramientas habilitadas
-            </p>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-tinta-suave">
+            </h2>
+            <p className="mt-2 max-w-md text-sm leading-relaxed text-texto-suave">
               A medida que se habiliten módulos para el equipo técnico,
               aparecerán aquí.
             </p>
-          </div>
+          </section>
         )}
       </main>
     </div>
@@ -76,7 +80,7 @@ async function SesionActual() {
   return (
     <>
       <p
-        className="order-last basis-full truncate pb-1 text-sm text-white/80 sm:order-none sm:max-w-64 sm:basis-auto sm:pb-0"
+        className="order-last basis-full truncate pb-1 text-[0.8125rem] font-medium text-sobre-marca-suave sm:order-none sm:max-w-64 sm:basis-auto sm:pb-0"
         title={correo ?? undefined}
       >
         {correo ?? "Usuario sin correo"}
@@ -84,8 +88,9 @@ async function SesionActual() {
       <form action={cerrarSesion}>
         <button
           type="submit"
-          className="flex h-11 items-center justify-center rounded-lg border border-white/35 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="flex h-11 items-center justify-center gap-2 rounded-sm border border-sobre-marca/35 px-4 text-sm font-medium text-sobre-marca transition-colors duration-[120ms] hover:bg-white/10"
         >
+          <LogOut size={18} strokeWidth={1.75} aria-hidden="true" />
           Cerrar sesión
         </button>
       </form>

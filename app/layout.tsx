@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo } from "next/font/google";
+import { Montserrat } from "next/font/google";
 import { RegistrarServiceWorker } from "./componentes/registrar-sw";
 import "./globals.css";
 
-const archivo = Archivo({
-  variable: "--font-archivo",
+const montserrat = Montserrat({
+  variable: "--font-montserrat",
   subsets: ["latin"],
-  axes: ["wdth"],
+  weight: ["300", "400", "500", "600"],
 });
 
 export const metadata: Metadata = {
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Técnicos",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   icons: {
     apple: "/icons/apple-touch-icon.png",
@@ -30,15 +30,13 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0E5A6B" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B3F4B" },
-  ],
+  themeColor: "#324354",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es-CO" className={`${archivo.variable} h-full antialiased`}>
+    <html lang="es-CO" className={`${montserrat.variable} h-full antialiased`}>
       <body className="flex min-h-dvh flex-col font-sans">
         {children}
         <RegistrarServiceWorker />

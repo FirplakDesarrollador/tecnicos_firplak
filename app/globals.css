@@ -1,60 +1,94 @@
 @import "tailwindcss";
 
 /*
- * Paleta Firplak técnicos: porcelana, grafito, agua profunda, juntas de
- * enchape (veta) y un toque de latón de grifería.
+ * Tokens del Manual de identidad web Firplak (docs/manual-identidad-web.md de
+ * Indicadores Firplak, sección 16). Los componentes usan los tokens
+ * semánticos, nunca HEX directos. Modo oscuro: fuera de alcance según la
+ * sección 15 del manual; la app se muestra siempre en claro.
  */
 :root {
-  --fondo: #f2f4f3;
-  --superficie: #ffffff;
-  --tinta: #17242a;
-  --tinta-suave: #56666b;
-  --veta: #cbd5d4;
-  --agua: #0e5a6b;
-  --agua-hover: #0a4755;
-  --sobre-agua: #ffffff;
-  --panel: #0e5a6b;
-  --junta: rgb(255 255 255 / 0.13);
-  --laton: #b4873f;
-  --error-fondo: #fbedea;
-  --error-borde: #ebc3bb;
-  --error-tinta: #8a2a1c;
-  color-scheme: light dark;
-}
+  /* Marca */
+  --navy-900: #1f2b37;
+  --navy-700: #324354;
+  --navy-50: #eef1f4;
+  --sage-800: #46555a;
+  --sage-700: #5a6b6d;
+  --sage-500: #7b8e90;
+  --sage-300: #b4c1c2;
+  --sage-50: #eff2f2;
+  --crema-100: #f6f3ee; /* solo texto sobre navy */
+  --gray-100: #f4f6f8;
+  --gray-200: #e3e7eb;
+  --gray-600: #5f6b73;
+  --white: #ffffff;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fondo: #0c1619;
-    --superficie: #13232a;
-    --tinta: #e4ecea;
-    --tinta-suave: #9db0b0;
-    --veta: #263a41;
-    --agua: #5fb0c2;
-    --agua-hover: #7cc2d1;
-    --sobre-agua: #062229;
-    --panel: #0b3f4b;
-    --junta: rgb(255 255 255 / 0.08);
-    --error-fondo: #2a1614;
-    --error-borde: #5a2a24;
-    --error-tinta: #f2b8ae;
-  }
+  /* Funcionales */
+  --success: #3d6e55;
+  --warning: #8a6420;
+  --danger: #9e4335;
+
+  /* Semánticos */
+  --color-bg: var(--white);
+  --color-surface: var(--white);
+  --color-surface-muted: var(--gray-100);
+  --color-text: var(--navy-700);
+  --color-text-strong: var(--navy-900);
+  --color-text-muted: var(--gray-600);
+  --color-accent: var(--sage-500);
+  --color-accent-text: var(--sage-700);
+  --color-border: var(--gray-200);
+  --color-border-control: var(--sage-500);
+  --color-focus: var(--sage-700);
+  --color-nav-bg: var(--navy-700);
+  --color-nav-text: var(--crema-100);
+  --color-nav-text-muted: rgb(246 243 238 / 0.72);
+  --color-on-dark-accent: var(--sage-300);
+
+  /* Forma y movimiento */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --shadow-sm: 0 1px 2px rgb(50 67 84 / 0.06);
+  --duration-fast: 120ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-fondo: var(--fondo);
-  --color-superficie: var(--superficie);
-  --color-tinta: var(--tinta);
-  --color-tinta-suave: var(--tinta-suave);
-  --color-veta: var(--veta);
-  --color-agua: var(--agua);
-  --color-agua-hover: var(--agua-hover);
-  --color-sobre-agua: var(--sobre-agua);
-  --color-panel: var(--panel);
-  --color-laton: var(--laton);
-  --color-error-fondo: var(--error-fondo);
-  --color-error-borde: var(--error-borde);
-  --color-error-tinta: var(--error-tinta);
-  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --color-navy-900: var(--navy-900);
+  --color-navy-700: var(--navy-700);
+  --color-navy-50: var(--navy-50);
+  --color-sage-700: var(--sage-700);
+  --color-sage-500: var(--sage-500);
+  --color-sage-300: var(--sage-300);
+  --color-sage-50: var(--sage-50);
+  --color-crema-100: var(--crema-100);
+  --color-gray-100: var(--gray-100);
+  --color-gray-200: var(--gray-200);
+  --color-gray-600: var(--gray-600);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+
+  --color-fondo: var(--color-bg);
+  --color-superficie: var(--color-surface);
+  --color-superficie-suave: var(--color-surface-muted);
+  --color-texto: var(--color-text);
+  --color-texto-fuerte: var(--color-text-strong);
+  --color-texto-suave: var(--color-text-muted);
+  --color-borde: var(--color-border);
+  --color-borde-control: var(--color-border-control);
+  --color-foco: var(--color-focus);
+  --color-marca: var(--color-nav-bg);
+  --color-sobre-marca: var(--color-nav-text);
+  --color-sobre-marca-suave: var(--color-nav-text-muted);
+  --color-acento-sobre-marca: var(--color-on-dark-accent);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --shadow-sm: var(--shadow-sm);
+
+  --font-sans: var(--font-montserrat), system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 html {
@@ -63,48 +97,37 @@ html {
 }
 
 body {
-  background: var(--fondo);
-  color: var(--tinta);
+  background: var(--color-bg);
+  color: var(--color-text);
 }
 
-/* Títulos con la tipografía expandida, como rotulación industrial. */
-.expandida {
-  font-variation-settings: "wdth" 125;
+/* Foco del manual (7.2): contorno sage 700 con separación de 2 px. */
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
-/* Enchape: baldosas de 56 px con juntas finas sobre el azul agua. */
-.enchape {
-  --baldosa: 56px;
-  background-color: var(--panel);
-  background-image:
-    linear-gradient(to right, var(--junta) 2px, transparent 2px),
-    linear-gradient(to bottom, var(--junta) 2px, transparent 2px);
-  background-size: var(--baldosa) var(--baldosa);
-  background-position: -1px -1px;
+/* Sobre navy, el foco usa sage 300 para alcanzar el contraste. */
+.sobre-marca :where(a, button):focus-visible {
+  outline-color: var(--color-on-dark-accent);
 }
 
-/* La pieza de latón se asienta una sola vez al cargar. */
-@keyframes asentar {
-  from {
-    opacity: 0;
-    transform: scale(0.82);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+/* Display y H1 del manual (3.2): Montserrat Light de gran volumen. */
+@utility texto-display {
+  font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4rem);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
 }
 
-.pieza-laton {
-  animation: asentar 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
+@utility texto-h1 {
+  font-size: clamp(1.875rem, 1.4rem + 2vw, 3rem);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pieza-laton {
-    animation: none;
-  }
-}
-
+/* Márgenes seguros para pantallas con muesca y la PWA instalada. */
 @utility pt-seguro {
   padding-top: max(1rem, env(safe-area-inset-top));
 }
@@ -114,6 +137,15 @@ body {
 }
 
 @utility px-seguro {
-  padding-left: max(1.25rem, env(safe-area-inset-left));
-  padding-right: max(1.25rem, env(safe-area-inset-right));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

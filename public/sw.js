@@ -3,9 +3,10 @@
  * - Nunca guarda páginas ni respuestas autenticadas: las navegaciones van
  *   siempre a la red y, si no hay conexión, se muestra /sin-conexion.
  * - No toca peticiones a otros dominios (Supabase incluido).
- * - Solo guarda archivos estáticos con huella (/_next/static) y los íconos.
+ * - Solo guarda archivos estáticos con huella (/_next/static), los íconos y
+ *   el logo. Si cambian los íconos o el logo, sube VERSION.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE_ESTATICOS = `tecnicos-estaticos-${VERSION}`;
 const CACHE_SIN_CONEXION = `tecnicos-sin-conexion-${VERSION}`;
 const PAGINA_SIN_CONEXION = "/sin-conexion";
@@ -17,6 +18,7 @@ self.addEventListener("install", (evento) => {
       await cache.addAll([
         new Request(PAGINA_SIN_CONEXION, { cache: "reload", credentials: "omit" }),
         "/icons/icono-192.png",
+        "/brand/firplak-wordmark-negativo.png",
       ]);
       await self.skipWaiting();
     })(),
@@ -60,7 +62,9 @@ self.addEventListener("fetch", (evento) => {
   }
 
   const esEstatico =
-    url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/");
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/brand/");
   if (!esEstatico) return;
 
   evento.respondWith(

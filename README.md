@@ -30,10 +30,21 @@ Copie `.env.example` como `.env` y complete `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_P
 
 La aplicación usa Supabase Auth con correo y contraseña. No hay registro público ni recuperación de contraseña: los usuarios se crean en el panel de Supabase. `proxy.ts` refresca la sesión y envía a `/login` a quien no la tenga.
 
+## Identidad visual
+
+Sigue el Manual de identidad web Firplak (`docs/manual-identidad-web.md` en Indicadores Firplak):
+
+- Tokens de color, tipografía y forma en `app/globals.css`.
+- Montserrat cargada con `next/font`.
+- Logos oficiales en `public/brand/`: positivo sobre fondos claros y negativo sobre navy.
+- El "pico" (monograma Λ) como marca de agua, en `app/componentes/pico.tsx`.
+
+El modo oscuro queda fuera de alcance, como indica la sección 15 del manual.
+
 ## Aplicación instalable (PWA)
 
 - El manifest está en `app/manifest.ts` (se sirve en `/manifest.webmanifest`).
-- Los íconos de `public/icons/` y `app/icon.png` se generan con `node scripts/generar-iconos.mjs`.
+- El favicon (`app/icon.svg` y `app/favicon.ico`) y los íconos de `public/icons/` (monograma Λ sobre navy) se generan con `node scripts/generar-iconos.mjs`.
 - El service worker (`public/sw.js`) se registra solo en producción. No guarda páginas ni respuestas con sesión ni peticiones a Supabase: solo los archivos estáticos de `/_next/static`, los íconos y la página `/sin-conexion`, que se muestra cuando no hay internet.
 
 Para instalarla en el celular, la aplicación debe servirse por HTTPS (en `localhost` funciona sin HTTPS, pero solo en el mismo computador).

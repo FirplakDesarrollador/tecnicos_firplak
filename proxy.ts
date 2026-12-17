@@ -9,6 +9,6 @@ export const config = {
   matcher: [
     // Todo excepto archivos estáticos, imágenes y los archivos de la PWA
     // (manifest, service worker e íconos), que deben verse sin sesión.
-    "/((?!_next/static|_next/image|favicon.ico|icon.png|manifest.webmanifest|sw.js|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|icons/|brand/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

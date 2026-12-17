@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { Marca } from "../componentes/marca";
+import { WifiOff } from "lucide-react";
+import { Logo } from "../componentes/logo";
+import { Pico } from "../componentes/pico";
 
 export const metadata: Metadata = {
   title: "Sin conexión | Técnicos Firplak",
@@ -8,25 +10,29 @@ export const metadata: Metadata = {
 export default function SinConexion() {
   return (
     <div className="flex flex-1 flex-col">
-      <div className="enchape pt-seguro px-seguro flex h-40 items-end pb-6">
-        <Marca className="h-10 w-10" />
+      <div className="sobre-marca pt-seguro px-seguro relative isolate overflow-hidden bg-marca pb-4 text-sobre-marca">
+        <Pico className="absolute -right-6 -bottom-8 -z-10 h-32 w-auto text-white opacity-[0.05]" />
+        <div className="mx-auto flex w-full max-w-md items-center gap-4 pt-2">
+          <Logo variante="wordmark" version="negativo" ancho={128} />
+          <span aria-hidden="true" className="h-5 w-px bg-sobre-marca-suave/50" />
+          <span className="text-[0.9375rem] font-medium">Técnicos</span>
+        </div>
       </div>
-      <main className="px-seguro pb-seguro mx-auto flex w-full max-w-md flex-1 flex-col gap-4 pt-10">
-        <h1 className="expandida text-3xl font-bold tracking-tight text-tinta">
-          No hay conexión
-        </h1>
-        <p className="text-base leading-7 text-tinta-suave">
-          Técnicos Firplak necesita internet para mostrar su información.
-          Revise los datos móviles o el wifi e intente de nuevo.
+      <main className="px-seguro pb-seguro mx-auto flex w-full max-w-md flex-1 flex-col pt-10">
+        <WifiOff size={24} strokeWidth={1.75} aria-hidden="true" className="text-sage-700" />
+        <h1 className="texto-h1 mt-4 text-texto">No hay conexión</h1>
+        <p className="mt-3 text-base leading-relaxed text-texto-suave">
+          Técnicos Firplak necesita internet para mostrar tu información.
+          Revisa los datos móviles o el wifi e intenta de nuevo.
         </p>
         {/* Recarga completa a propósito: así el navegador vuelve a pedir la
             página a la red en vez de navegar del lado del cliente. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a
           href="/"
-          className="mt-4 flex h-13 items-center justify-center rounded-xl bg-agua px-6 text-base font-semibold text-sobre-agua transition-colors hover:bg-agua-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-agua"
+          className="mt-8 flex h-12 items-center justify-center rounded-sm bg-navy-700 px-4 text-[0.9375rem] font-medium text-white transition-colors duration-[120ms] hover:bg-navy-900"
         >
-          Intentar de nuevo
+          Reintentar
         </a>
       </main>
     </div>
