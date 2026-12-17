@@ -6,15 +6,11 @@
  */
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { puedeUsarAgenda } from "@/lib/tecnico/roles";
+import { alcanceHistorial, puedeVerModulo, ROLES_TECNICOS } from "@/lib/permisos";
+import { exigirModulo, obtenerSesion, type Usuario } from "@/lib/datos/sesion";
 import { COLUMNAS_VISITA, type Visita } from "@/lib/visitas";
 
-export type Tecnico = {
-  id: number;
-  nombre: string;
-  rol: string | null;
-  correo: string;
-};
+export type Tecnico = Usuario;
 
 export type SesionTecnico =
   | { estado: "sin_sesion" }
@@ -23,37 +19,46 @@ export type SesionTecnico =
   | { estado: "sin_permiso"; tecnico: Tecnico }
   | { estado: "ok"; tecnico: Tecnico };
 
-/** El técnico de la sesión: `Usuarios.user_id = auth.uid()` (como FlutterFlow). */
-export const obtenerSesionTecnico = cache(async (): Promise<SesionTecnico> => {
-  const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
-  const uid = claims?.claims?.sub;
-  if (!uid) return { estado: "sin_sesion" };
+/** Para páginas: redirige sin sesión o sin permiso (ver `exigirModulo`). */
+export async function exigirSesionTecnico(moduloId: string = "mi-agenda"): Promise<SesionTecnico> {
+  const sesion = await exigirModulo(moduloId);
+  return sesion.estado === "ok" ? { estado: "ok", tecnico: sesion.usuario } : sesion;
+}
 
+export type OpcionTecnico = { id: number; nombre: string };
+
+/** Técnicos cuyo historial puede ver el usuario, por nombre. */
+export async function tecnicosVisibles(usuario: Usuario): Promise<Resultado<OpcionTecnico[]>> {
+  const alcance = alcanceHistorial(usuario.rol);
+  if (alcance === "propio") return { datos: [{ id: usuario.id, nombre: usuario.nombre }], error: null };
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("Usuarios")
-    .select("id, display_name, nombres, apellidos, rol, correo")
-    .eq("user_id", uid)
-    .limit(1)
-    .maybeSingle();
-
-  if (error) return { estado: "error", mensaje: error.message };
-  const correo = typeof claims.claims.email === "string" ? claims.claims.email : null;
-  if (!data) return { estado: "sin_perfil", correo };
-
-  const tecnico: Tecnico = {
-    id: Number(data.id),
-    nombre:
-      data.display_name?.trim() ||
-      [data.nombres, data.apellidos].filter(Boolean).join(" ").trim() ||
-      data.correo,
-    rol: data.rol ?? null,
-    correo: data.correo,
+    .select("id, display_name, correo")
+    .in("rol", alcance === "externos" ? ["tecnico_externo"] : [...ROLES_TECNICOS])
+    .order("display_name", { ascending: true });
+  if (error) return { datos: null, error: error.message };
+  return {
+    datos: (data ?? []).map((u) => ({ id: Number(u.id), nombre: u.display_name?.trim() || u.correo })),
+    error: null,
   };
-  return puedeUsarAgenda(tecnico.rol)
-    ? { estado: "ok", tecnico }
-    : { estado: "sin_permiso", tecnico };
-});
+}
+
+/**
+ * El usuario de la sesión si su rol ve el módulo (Mi agenda por defecto).
+ * Las páginas redirigen al inicio con `sin_permiso`; ver `exigirModulo`.
+ */
+export const obtenerSesionTecnico = cache(
+  async (moduloId: string = "mi-agenda"): Promise<SesionTecnico> => {
+    const sesion = await obtenerSesion();
+    if (sesion.estado === "sin_sesion" || sesion.estado === "error" || sesion.estado === "sin_perfil")
+      return sesion;
+    const tecnico = sesion.usuario;
+    return sesion.estado === "ok" && puedeVerModulo(tecnico.rol, moduloId)
+      ? { estado: "ok", tecnico }
+      : { estado: "sin_permiso", tecnico };
+  },
+);
 
 type Resultado<T> = { datos: T; error: null } | { datos: null; error: string };
 
@@ -92,17 +97,17 @@ export async function listarHistorial(
   return { datos: data ?? [], error: null };
 }
 
-/** Una visita, solo si es del técnico. */
+/** Una visita, solo si es del técnico (o de uno de los técnicos dados). */
 export async function obtenerVisita(
   visitaId: number,
-  tecnicoId: number,
+  tecnicoId: number | number[],
 ): Promise<Resultado<Visita | null>> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("query_visita_servicio")
     .select(COLUMNAS_VISITA)
     .eq("id", visitaId)
-    .eq("tecnico_id", tecnicoId)
+    .in("tecnico_id", ([] as number[]).concat(tecnicoId))
     .limit(1)
     .returns<Visita[]>();
   if (error) return { datos: null, error: error.message };
@@ -112,14 +117,14 @@ export async function obtenerVisita(
 /** Firma de quien recibió (PNG en base64), solo de una visita del técnico. */
 export async function obtenerFirma(
   visitaId: number,
-  tecnicoId: number,
+  tecnicoId: number | number[],
 ): Promise<string | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("query_visita_servicio")
     .select("firma_base64")
     .eq("id", visitaId)
-    .eq("tecnico_id", tecnicoId)
+    .in("tecnico_id", ([] as number[]).concat(tecnicoId))
     .limit(1)
     .returns<{ firma_base64: string | null }[]>();
   return data?.[0]?.firma_base64 ?? null;

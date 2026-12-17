@@ -3,15 +3,15 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { History, Search } from "lucide-react";
 import { BOTON_PRIMARIO, CAMPO, ETIQUETA } from "@/app/componentes/estilos";
-import { listarHistorial, obtenerSesionTecnico } from "@/lib/datos/agenda";
+import { exigirSesionTecnico, listarHistorial, tecnicosVisibles } from "@/lib/datos/agenda";
 import { aFechaISO, ahoraBogota, formatearFecha, leerFechaISO } from "@/lib/fechas";
-import { filtrarHistorial, otraVisitaEnCurso, pasoVisita } from "@/lib/visitas";
+import { filtrarHistorial, otraVisitaEnCurso, pasoVisita, type Visita } from "@/lib/visitas";
 import { AvisoError, CargandoTarjetas, SinAcceso } from "../componentes/estados";
 import { TarjetaVisita } from "../componentes/tarjeta-visita";
 
 export const metadata: Metadata = { title: "Historial | Técnicos Firplak" };
 
-type Filtros = { estado: "pendientes" | "terminados"; fecha: string; q: string };
+type Filtros = { estado: "pendientes" | "terminados"; fecha: string; q: string; t: number | null };
 
 function leerFiltros(sp: Record<string, string | string[] | undefined>): Filtros {
   const uno = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
@@ -19,6 +19,7 @@ function leerFiltros(sp: Record<string, string | string[] | undefined>): Filtros
     estado: uno(sp.estado) === "terminados" ? "terminados" : "pendientes",
     fecha: leerFechaISO(uno(sp.fecha)) !== null ? uno(sp.fecha) : "",
     q: uno(sp.q).slice(0, 60),
+    t: /^\d+$/.test(uno(sp.t)) ? Number(uno(sp.t)) : null,
   };
 }
 
@@ -45,7 +46,7 @@ export default function Historial({ searchParams }: PageProps<"/historial">) {
 
 async function Resultados({ searchParams }: { searchParams: PageProps<"/historial">["searchParams"] }) {
   const filtros = leerFiltros(await searchParams);
-  const sesion = await obtenerSesionTecnico();
+  const sesion = await exigirSesionTecnico("historial");
   if (sesion.estado !== "ok") {
     return (
       <div className="mt-6">
@@ -54,7 +55,15 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/historia
     );
   }
 
-  const resultado = await listarHistorial(sesion.tecnico.id, filtros.estado === "pendientes");
+  const opciones = await tecnicosVisibles(sesion.tecnico);
+  const tecnicos = opciones.datos ?? [];
+  const elegido =
+    tecnicos.find((x) => x.id === filtros.t) ?? tecnicos.find((x) => x.id === sesion.tecnico.id) ?? null;
+  const resultado = elegido
+    ? await listarHistorial(elegido.id, filtros.estado === "pendientes")
+    : opciones.error !== null
+      ? ({ datos: null, error: opciones.error } as const)
+      : { datos: [] as Visita[], error: null };
   const fecha = leerFechaISO(filtros.fecha);
   const lista =
     resultado.error === null ? filtrarHistorial(resultado.datos, { busqueda: filtros.q, fecha }) : [];
@@ -69,6 +78,21 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/historia
         role="search"
         className="mt-6 grid gap-4 rounded-md border border-borde bg-superficie p-4 shadow-sm sm:grid-cols-2 sm:p-5"
       >
+        {tecnicos.length > 1 && (
+          <div className="flex flex-col gap-2 sm:col-span-2">
+            <label htmlFor="h-tecnico" className={ETIQUETA}>
+              Técnico
+            </label>
+            <select id="h-tecnico" name="t" defaultValue={elegido?.id ?? ""} className={CAMPO}>
+              {!elegido && <option value="">Elige un técnico</option>}
+              {tecnicos.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex flex-col gap-2">
           <label htmlFor="h-estado" className={ETIQUETA}>
             Estado del servicio
@@ -112,7 +136,7 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/historia
           </button>
           {hayFiltros && (
             <Link
-              href={`/historial?estado=${filtros.estado}`}
+              href={`/historial?estado=${filtros.estado}${elegido ? `&t=${elegido.id}` : ""}`}
               className="inline-flex h-12 items-center rounded-sm px-4 text-sm font-medium text-texto hover:bg-navy-50"
             >
               Limpiar filtros
@@ -136,7 +160,9 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/historia
             <div className="mt-3 rounded-md border border-dashed border-borde px-5 py-8 text-center">
               <History size={24} strokeWidth={1.75} aria-hidden="true" className="mx-auto text-sage-500" />
               <p className="mt-3 text-sm text-texto-suave">
-                {hayFiltros
+                {!elegido
+                  ? "Elige un técnico y pulsa Buscar para ver su historial."
+                  : hayFiltros
                   ? "Ningún servicio coincide con la búsqueda. Prueba con otro texto o quita la fecha."
                   : filtros.estado === "pendientes"
                     ? "No tienes servicios pendientes."

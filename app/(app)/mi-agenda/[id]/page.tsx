@@ -7,7 +7,7 @@ import {
   listarDefectos,
   listarDefectosVisita,
   obtenerFirma,
-  obtenerSesionTecnico,
+  exigirSesionTecnico,
   obtenerVisita,
 } from "@/lib/datos/agenda";
 import { aFechaISO, aMarca, ahoraBogota } from "@/lib/fechas";
@@ -45,7 +45,7 @@ export default function PaginaVisita({ params }: PageProps<"/mi-agenda/[id]">) {
 
 async function DetalleAgenda({ params }: { params: PageProps<"/mi-agenda/[id]">["params"] }) {
   const { id } = await params;
-  const sesion = await obtenerSesionTecnico();
+  const sesion = await exigirSesionTecnico();
   if (sesion.estado !== "ok") {
     return (
       <>

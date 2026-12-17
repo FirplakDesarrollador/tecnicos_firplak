@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
-import { obtenerSesionTecnico } from "@/lib/datos/agenda";
+import { exigirSesionTecnico } from "@/lib/datos/agenda";
 import { aFechaISO, ahoraBogota } from "@/lib/fechas";
 import { CargandoTarjetas, SinAcceso } from "../../componentes/estados";
 import { FormularioEvento } from "./formulario-evento";
@@ -34,7 +34,7 @@ export default function NuevoEvento() {
 }
 
 async function Contenido() {
-  const sesion = await obtenerSesionTecnico();
+  const sesion = await exigirSesionTecnico();
   if (sesion.estado !== "ok") return <SinAcceso sesion={sesion} />;
   return <FormularioEvento hoy={aFechaISO(ahoraBogota())} />;
 }

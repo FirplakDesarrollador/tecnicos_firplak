@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { CalendarDays, ChevronRight, History } from "lucide-react";
+import { CalendarDays, ChevronRight, History, LayoutGrid } from "lucide-react";
 import { listarAgenda, obtenerSesionTecnico } from "@/lib/datos/agenda";
 import { ahoraBogota, formatearDia, inicioDelDia } from "@/lib/fechas";
-import { MODULOS } from "@/lib/modulos";
+import { modulosDelRol, type IconoModulo } from "@/lib/permisos";
+import { obtenerSesion } from "@/lib/datos/sesion";
 import { eventosDelDia } from "@/lib/visitas";
 import { Pico } from "../componentes/pico";
 import { SinAcceso } from "./componentes/estados";
 
-const ICONOS = { agenda: CalendarDays, historial: History };
+const ICONOS: Partial<Record<IconoModulo, typeof CalendarDays>> = { agenda: CalendarDays, historial: History };
 
 export default function Inicio() {
   return (
@@ -17,36 +18,9 @@ export default function Inicio() {
         <Saludo />
       </Suspense>
 
-      <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-        {MODULOS.map((modulo) => {
-          const Icono = ICONOS[modulo.icono];
-          return (
-            <li key={modulo.href}>
-              <Link
-                href={modulo.href}
-                className="group relative isolate flex min-h-40 flex-col overflow-hidden rounded-md border border-borde bg-superficie p-5 shadow-sm transition-colors duration-[120ms] hover:border-sage-300 hover:bg-navy-50/50 sm:p-6"
-              >
-                <Pico className="absolute -right-4 -bottom-8 -z-10 h-32 w-auto text-navy-700 opacity-[0.04]" />
-                <span className="flex h-11 w-11 items-center justify-center rounded-sm bg-navy-700 text-white">
-                  <Icono size={22} strokeWidth={1.75} aria-hidden="true" />
-                </span>
-                <span className="mt-4 flex items-center gap-2 text-lg font-medium text-texto-fuerte">
-                  {modulo.titulo}
-                  <ChevronRight
-                    size={18}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                    className="text-sage-500 transition-transform duration-[120ms] group-hover:translate-x-0.5"
-                  />
-                </span>
-                <span className="mt-1 max-w-[52ch] text-sm leading-relaxed text-texto-suave">
-                  {modulo.descripcion}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      <Suspense fallback={<div aria-hidden="true" className="mt-8 h-40 animate-pulse rounded-md bg-superficie-suave" />}>
+        <Modulos />
+      </Suspense>
     </main>
   );
 }
@@ -84,5 +58,55 @@ async function Saludo() {
               : `Hoy tienes ${deHoy.length} visitas agendadas.`}
       </p>
     </>
+  );
+}
+
+const CONSTRUIDOS = ["mi-agenda", "historial"];
+
+async function Modulos() {
+  const sesion = await obtenerSesion();
+  // Solo los módulos ya construidos; los demás se suman al terminarlos.
+  const modulos = sesion.estado === "ok"
+    ? modulosDelRol(sesion.usuario.rol).filter((m) => CONSTRUIDOS.includes(m.id))
+    : [];
+  if (modulos.length === 0) {
+    if (sesion.estado !== "sin_rol") return null;
+    return (
+      <p className="mt-8 max-w-prose rounded-md border border-borde bg-superficie px-5 py-6 text-sm leading-relaxed text-texto">
+        Tu usuario no tiene un rol con módulos en esta aplicación. Pide al administrador que te asigne un rol.
+      </p>
+    );
+  }
+  return (
+        <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+          {modulos.map((modulo) => {
+            const Icono = ICONOS[modulo.icono] ?? LayoutGrid;
+            return (
+              <li key={modulo.id} className={modulo.soloEscritorio ? "hidden lg:block" : undefined}>
+                <Link
+                  href={modulo.ruta}
+                  className="group relative isolate flex min-h-40 flex-col overflow-hidden rounded-md border border-borde bg-superficie p-5 shadow-sm transition-colors duration-[120ms] hover:border-sage-300 hover:bg-navy-50/50 sm:p-6"
+                >
+                  <Pico className="absolute -right-4 -bottom-8 -z-10 h-32 w-auto text-navy-700 opacity-[0.04]" />
+                  <span className="flex h-11 w-11 items-center justify-center rounded-sm bg-navy-700 text-white">
+                    <Icono size={22} strokeWidth={1.75} aria-hidden="true" />
+                  </span>
+                  <span className="mt-4 flex items-center gap-2 text-lg font-medium text-texto-fuerte">
+                    {modulo.titulo}
+                    <ChevronRight
+                      size={18}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      className="text-sage-500 transition-transform duration-[120ms] group-hover:translate-x-0.5"
+                    />
+                  </span>
+                  <span className="mt-1 max-w-[52ch] text-sm leading-relaxed text-texto-suave">
+                    {modulo.descripcion}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
   );
 }

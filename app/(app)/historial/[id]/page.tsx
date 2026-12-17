@@ -6,7 +6,8 @@ import {
   listarDefectos,
   listarDefectosVisita,
   obtenerFirma,
-  obtenerSesionTecnico,
+  exigirSesionTecnico,
+  tecnicosVisibles,
   obtenerVisita,
 } from "@/lib/datos/agenda";
 import { ahoraBogota } from "@/lib/fechas";
@@ -35,13 +36,15 @@ export default function ServicioHistorial({ params }: PageProps<"/historial/[id]
 
 async function Detalle({ params }: { params: PageProps<"/historial/[id]">["params"] }) {
   const { id } = await params;
-  const sesion = await obtenerSesionTecnico();
+  const sesion = await exigirSesionTecnico("historial");
   if (sesion.estado !== "ok") return <SinAcceso sesion={sesion} />;
+  const visibles = await tecnicosVisibles(sesion.tecnico);
+  const ids = (visibles.datos ?? []).map((x) => x.id);
 
   const visitaId = Number(id);
   const resultado =
     Number.isSafeInteger(visitaId) && visitaId > 0
-      ? await obtenerVisita(visitaId, sesion.tecnico.id)
+      ? await obtenerVisita(visitaId, ids)
       : ({ datos: null, error: null } as const);
   if (resultado.error !== null) {
     return <AvisoError titulo="No pudimos cargar el servicio" detalle="Revisa tu conexión y vuelve a abrir la página." />;
@@ -60,7 +63,7 @@ async function Detalle({ params }: { params: PageProps<"/historial/[id]">["param
   const [catalogo, defectos, firma] = await Promise.all([
     garantia ? listarDefectos() : Promise.resolve(null),
     garantia ? listarDefectosVisita(visita.servicio_id!, visita.id) : Promise.resolve(null),
-    obtenerFirma(visita.id, sesion.tecnico.id),
+    obtenerFirma(visita.id, ids),
   ]);
   const nombresDefectos = (defectos?.datos ?? []).map((d) => {
     const def = catalogo?.datos?.find((x) => x.id === d);
@@ -72,7 +75,7 @@ async function Detalle({ params }: { params: PageProps<"/historial/[id]">["param
   return (
     <>
       <CabeceraVisita visita={visita} paso={paso} />
-      {visita.estado && (
+      {visita.estado && visita.tecnico_id === sesion.tecnico.id && (
         <Link
           href={`/mi-agenda/${visita.id}`}
           className="mt-4 inline-flex h-11 items-center gap-2 rounded-sm border border-borde-control px-4 text-sm font-medium text-texto hover:bg-navy-50"

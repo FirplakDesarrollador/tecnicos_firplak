@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Lock } from "lucide-react";
-import { listarAgenda, obtenerSesionTecnico } from "@/lib/datos/agenda";
+import { listarAgenda, exigirSesionTecnico } from "@/lib/datos/agenda";
 import {
   aFechaISO,
   ahoraBogota,
@@ -56,7 +56,7 @@ export default function MiAgenda({ searchParams }: PageProps<"/mi-agenda">) {
 }
 
 async function Agenda({ searchParams }: { searchParams: PageProps<"/mi-agenda">["searchParams"] }) {
-  const sesion = await obtenerSesionTecnico();
+  const sesion = await exigirSesionTecnico();
   if (sesion.estado !== "ok") {
     return (
       <div className="mt-6">
