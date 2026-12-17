@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { CalendarDays, ChevronRight, History, LayoutGrid } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { listarAgenda, obtenerSesionTecnico } from "@/lib/datos/agenda";
 import { ahoraBogota, formatearDia, inicioDelDia } from "@/lib/fechas";
-import { modulosDelRol, type IconoModulo } from "@/lib/permisos";
+import { modulosVisibles } from "@/lib/permisos";
 import { obtenerSesion } from "@/lib/datos/sesion";
 import { eventosDelDia } from "@/lib/visitas";
 import { Pico } from "../componentes/pico";
 import { SinAcceso } from "./componentes/estados";
+import { ICONOS_MODULO } from "./componentes/iconos-modulo";
 
-const ICONOS: Partial<Record<IconoModulo, typeof CalendarDays>> = { agenda: CalendarDays, historial: History };
 
 export default function Inicio() {
   return (
@@ -61,14 +61,9 @@ async function Saludo() {
   );
 }
 
-const CONSTRUIDOS = ["mi-agenda", "historial"];
-
 async function Modulos() {
   const sesion = await obtenerSesion();
-  // Solo los módulos ya construidos; los demás se suman al terminarlos.
-  const modulos = sesion.estado === "ok"
-    ? modulosDelRol(sesion.usuario.rol).filter((m) => CONSTRUIDOS.includes(m.id))
-    : [];
+  const modulos = sesion.estado === "ok" ? modulosVisibles(sesion.usuario.rol) : [];
   if (modulos.length === 0) {
     if (sesion.estado !== "sin_rol") return null;
     return (
@@ -80,7 +75,7 @@ async function Modulos() {
   return (
         <ul className="mt-8 grid gap-4 sm:grid-cols-2">
           {modulos.map((modulo) => {
-            const Icono = ICONOS[modulo.icono] ?? LayoutGrid;
+            const Icono = ICONOS_MODULO[modulo.icono];
             return (
               <li key={modulo.id} className={modulo.soloEscritorio ? "hidden lg:block" : undefined}>
                 <Link

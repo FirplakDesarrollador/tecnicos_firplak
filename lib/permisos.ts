@@ -311,9 +311,17 @@ export function puedeAbrirRuta(rol: string | null | undefined, pathname: string)
   return !modulo || puedeVerModulo(rol, modulo.id);
 }
 
+/** Módulos ya construidos en la app Next.js. Los demás no se muestran aún. */
+export const MODULOS_CONSTRUIDOS: readonly string[] = ["mi-agenda", "historial"];
+
+/** Módulos del rol que se muestran en el menú (solo los construidos). */
+export function modulosVisibles(rol: string | null | undefined): Modulo[] {
+  return modulosDelRol(rol).filter((m) => MODULOS_CONSTRUIDOS.includes(m.id));
+}
+
 /** Destinos de la barra inferior: Inicio y los primeros tres módulos del rol. */
 export function destinosInferiores(rol: string | null | undefined): Modulo[] {
-  return modulosDelRol(rol)
+  return modulosVisibles(rol)
     .filter((m) => !m.soloEscritorio)
     .slice(0, 3);
 }

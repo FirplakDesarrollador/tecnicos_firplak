@@ -145,3 +145,82 @@ No se cambió nada en Supabase. Hallazgos para que lo decida quien administra el
 5. **Disparadores.** `Visitas` (`notificaciones_visitas`, `sincronizar_visitas`) y `Comentarios`
    (`sincronizar-comentarios`) llaman webhooks en cada cambio. Como Técnicos Firplak escribe las
    mismas columnas, los webhooks se disparan igual que desde FlutterFlow.
+
+## 8. Todos los módulos de la app por rol
+
+### De dónde sale el rol
+
+FlutterFlow lee la fila de `Usuarios` cuyo `user_id` es el usuario autenticado (`home_page_widget.dart`, al cargar la página) y guarda en `FFAppState().currentUser` su `id`, `rol` (enum `rol`), `correo` y nombre. Cada tarjeta del menú se muestra con una condición `currentUser.rol == '...'`. No usa claims del JWT ni tablas de permisos. La app Next.js hace lo mismo en el servidor (`lib/datos/sesion.ts`) y la lista de módulos por rol está en `lib/permisos.ts`.
+
+Valores del enum `rol`: desarrollador, gerente, mac, comercial, coordinador_servicio, coordinador_comercial, tecnico, director_comercial, auxiliar_pedidos, auxiliar_novedades, visitante, administrador_canal, ecommerce, coordinador_tecnico, promotor, asesor_tecnico, calidad, promotor_tecnico, promotor_tecnico_comercial, promotor_tecnico_exhibiciones, supervisor_externo, tecnico_externo, distribuidores.
+
+`visitante` y `administrador_canal` no ven ningún módulo. Algunas condiciones de FlutterFlow nombran roles que no existen en el enum (`gerencia`, `canal_constructor`, `canal_distribuidor`): nunca se cumplen y no se copiaron.
+
+### Módulos del menú (en orden)
+
+| Módulo (pantalla FlutterFlow) | Ruta Next.js | Roles que lo ven |
+|---|---|---|
+| Solicitar servicio (`solicitar_servicio`; `solicitarservicio_distribuidor` para distribuidores) | `/solicitar-servicio` | desarrollador, mac, ecommerce, coordinador_servicio, director_comercial, comercial, calidad, promotor_tecnico_comercial, coordinador_tecnico, distribuidores |
+| Servicios abiertos (`services_list` → `services_details`) | `/servicios` | desarrollador, gerente, mac, ecommerce, coordinador_servicio, director_comercial, comercial, calidad, coordinador_tecnico, auxiliar_pedidos, distribuidores |
+| Buscar servicio cerrado (`services_list_close`) | `/servicios-cerrados` | los de Servicios abiertos menos auxiliar_pedidos |
+| Aprobaciones (`aprobaciones`) | `/aprobaciones` | desarrollador, mac, coordinador_servicio, director_comercial, coordinador_tecnico, auxiliar_novedades, auxiliar_pedidos |
+| Mi agenda (`mi_agenda`) | `/mi-agenda` | tecnico, coordinador_tecnico, asesor_tecnico, promotor_tecnico, promotor_tecnico_exhibiciones, promotor_tecnico_comercial, tecnico_externo, supervisor_externo (+ desarrollador, ver excepciones) |
+| Administración (`management`) | `/administracion` | desarrollador |
+| Historial de servicios (`historial_servicios`) | `/historial` | los de Mi agenda + coordinador_servicio, mac, desarrollador |
+| Ayuda (`ayuda`) | `/ayuda` | desarrollador, gerente, mac, coordinador_servicio, coordinador_tecnico, asesor_tecnico, promotor_tecnico, promotor_tecnico_comercial, promotor_tecnico_exhibiciones |
+| Exhibiciones (`exhibiciones` → `sala_details`, `crear_sala`) | `/exhibiciones` | desarrollador, gerente, mac, coordinador_servicio, coordinador_tecnico, coordinador_comercial, director_comercial, comercial, asesor_tecnico, promotor_tecnico_comercial, promotor_tecnico_exhibiciones |
+| Base de datos (`base_datos` → `cliente_final_detalles`) | `/base-datos` | desarrollador, mac, coordinador_comercial. Solo en escritorio |
+| Inventario almacenes (`almacenes` → `inventario_almacen`) | `/almacenes` | desarrollador, gerente, coordinador_comercial, promotor, promotor_tecnico, promotor_tecnico_comercial, promotor_tecnico_exhibiciones |
+| Agenda técnicos (`agenda_tecnicos`) | `/agenda-tecnicos` | desarrollador, mac, coordinador_servicio, coordinador_tecnico |
+| Informe BI (`informe_bi`) | `/informe-bi` | desarrollador, gerente, mac, coordinador_servicio, coordinador_tecnico |
+
+Fuera del menú:
+
+- "Quejas" (`quejas_list`) y "Seguimiento pedidos" (`seguimientopedidos`) están en el menú con `if (false)`: nadie los ve. No se copian.
+- El logo del encabezado abre `solicitudes_list` (solicitudes de clientes → `solicituddetalle`) sin condición de rol. Es un acceso escondido; queda como pendiente de decisión.
+- `consultar_estado_servico`, `formularioclientefinal` y `formulariodiligenciado` no piden sesión: son formularios públicos para clientes, no módulos del equipo.
+- Copias y pruebas (`pruebaesteban`, `formulariodeprueba`, `formulariodequejas_copy`) no se usan en el menú y se ignoran.
+
+### Acciones atadas al rol dentro de cada módulo
+
+| Módulo | Acción | Roles |
+|---|---|---|
+| Solicitar servicio | Formulario de distribuidor (zonas y medidas) en vez del general | distribuidores |
+| Solicitar servicio | Campo "Asesor mac" y reglas propias al guardar | mac |
+| Servicios abiertos | Ver todos los servicios; filtros por estado y totales | desarrollador, gerente, mac, director_comercial |
+| Servicios abiertos | Filtrar por técnico | coordinador_servicio, coordinador_tecnico, desarrollador, gerente, mac, promotor_tecnico_comercial, promotor_tecnico_exhibiciones |
+| Servicios abiertos | Ver solo sus servicios asignados | coordinador_servicio, coordinador_tecnico |
+| Servicios abiertos | "Garantías sin asignar", fecha de solicitud, exportar | todos menos distribuidores |
+| Servicios abiertos | Asignar asesor mac a un servicio | desarrollador, mac |
+| Servicios abiertos | Borrar un servicio | desarrollador |
+| Detalle del servicio | Agendar técnico (con o sin fecha) → inserta en `Visitas` | coordinador_servicio, coordinador_tecnico, desarrollador, mac (también gerente en el botón de agendar) |
+| Detalle del servicio | Datos del cliente final: buscar, cambiar y abrir el detalle | comercial, coordinador_servicio, coordinador_tecnico, desarrollador, mac |
+| Detalle del servicio | Abrir la sala del servicio | comercial, desarrollador, mac |
+| Detalle del servicio | Logística (actualiza `Servicios`) | auxiliar_novedades, desarrollador |
+| Detalle del servicio | Aprobar o rechazar (actualiza `Servicios`) | director_comercial, desarrollador; ecommerce y comercial en sus estados |
+| Detalle del servicio | Comentarios: borrar | coordinador_servicio, coordinador_tecnico, desarrollador, tecnico (el suyo) |
+| Detalle del servicio | Producto: defectos mac, responsable y razón de queja, ausentismo | desarrollador, mac |
+| Detalle del servicio | Editar productos de la solicitud | desarrollador |
+| Aprobaciones | Bandeja por estado y por asesor mac | mac, desarrollador; auxiliar_novedades y director_comercial ven su propia bandeja |
+| Mi agenda | Iniciar, diagnóstico, trabajo y finalizar | los de Mi agenda menos supervisor_externo |
+| Mi agenda | Eliminar eventos personales | tecnico, tecnico_externo, coordinador_servicio, desarrollador |
+| Historial | Elegir técnico | tecnico y tecnico_externo: solo él; supervisor_externo: técnicos externos; el resto: cualquier técnico |
+| Exhibiciones | Filtrar por asesor | coordinador_comercial, desarrollador, director_comercial, gerente, mac |
+| Exhibiciones | Descargar la base de salas | coordinador_comercial, desarrollador, gerente, mac |
+| Exhibiciones | Ver solo sus salas | asesor_tecnico, comercial, promotor |
+| Exhibiciones | Crear sala u obra | coordinador_comercial, desarrollador, mac |
+| Sala | Editar sala y productos exhibidos | todos los del módulo; "Ver en SharePoint": desarrollador, mac |
+| Almacenes | Filtrar por asesor | coordinador_comercial, desarrollador, director_comercial, gerente, mac |
+| Almacenes | Ver solo sus almacenes | asesor_tecnico, comercial, promotor, promotor_tecnico |
+| Agenda técnicos | Ver la agenda de cualquier técnico | todos los del módulo |
+
+### Excepciones por correo (pendiente de decisión)
+
+En `home_page_widget.dart` hay cuatro condiciones que dan un módulo a una persona por su correo y no por su rol:
+
+1. Solicitar servicio: un correo de técnico de Bogotá.
+2. Mi agenda: un correo del equipo de desarrollo.
+3. Base de datos: el correo de una persona del área comercial.
+4. Inventario almacenes: el correo de otra persona del área comercial.
+
+No se copiaron al código. Para conservar esos accesos, hay que asignar a esas personas el rol correcto en `Usuarios.rol` o decidir agregar el rol a la lista del módulo en `lib/permisos.ts`.

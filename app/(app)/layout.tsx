@@ -3,8 +3,10 @@ import { Suspense } from "react";
 import { LogOut } from "lucide-react";
 import { cerrarSesion } from "../acciones";
 import { Logo } from "../componentes/logo";
-import { obtenerSesionTecnico } from "@/lib/datos/agenda";
+import { obtenerSesion } from "@/lib/datos/sesion";
+import { destinosInferiores, modulosVisibles, type Modulo } from "@/lib/permisos";
 import {
+  type Destino,
   NavegacionInferior,
   NavegacionInferiorEstatica,
   NavegacionSuperior,
@@ -27,7 +29,7 @@ export default function LayoutAplicacion({ children }: LayoutProps<"/">) {
           </Link>
           <div className="hidden flex-1 lg:block">
             <Suspense fallback={<NavegacionSuperiorEstatica />}>
-              <NavegacionSuperior />
+              <MenuSuperior />
             </Suspense>
           </div>
           <Suspense fallback={<span className="h-11 w-11" aria-hidden="true" />}>
@@ -41,17 +43,36 @@ export default function LayoutAplicacion({ children }: LayoutProps<"/">) {
       </div>
 
       <Suspense fallback={<NavegacionInferiorEstatica />}>
-        <NavegacionInferior />
+        <MenuInferior />
       </Suspense>
     </div>
   );
 }
 
+const aDestino = (m: Modulo): Destino => ({ href: m.ruta, texto: m.corto, icono: m.icono });
+
+async function rolDeSesion() {
+  const sesion = await obtenerSesion();
+  return sesion.estado === "ok" ? sesion.usuario.rol : null;
+}
+
+/** Menú de escritorio: todos los módulos del rol. */
+async function MenuSuperior() {
+  const rol = await rolDeSesion();
+  return <NavegacionSuperior destinos={modulosVisibles(rol).map(aDestino)} />;
+}
+
+/** Barra del celular: Inicio y los tres primeros módulos del rol. */
+async function MenuInferior() {
+  const rol = await rolDeSesion();
+  return <NavegacionInferior destinos={destinosInferiores(rol).map(aDestino)} />;
+}
+
 async function SesionActual() {
-  const sesion = await obtenerSesionTecnico();
+  const sesion = await obtenerSesion();
   const nombre =
-    sesion.estado === "ok" || sesion.estado === "sin_permiso"
-      ? sesion.tecnico.nombre
+    sesion.estado === "ok" || sesion.estado === "sin_rol"
+      ? sesion.usuario.nombre
       : sesion.estado === "sin_perfil"
         ? sesion.correo
         : null;
