@@ -341,3 +341,36 @@ Origen: `pages/ayuda`, tabla `ayudas` (`titulo_ayuda`, `link_ayuda`, `descripcio
 
 - Igual que FlutterFlow, separa por las tres últimas letras del enlace: `mp4` en Videotutoriales (reproductor con controles) y `jpg` en Guías ilustradas. Otros formatos no se muestran en ninguna de las dos apps.
 - Solo se muestran enlaces `https://`. No hay escrituras.
+
+## 15. Exhibiciones (`/exhibiciones` y `/exhibiciones/[id]`)
+
+Origen: `pages/exhibiciones`, `pages/sala_details` (llamado desde exhibiciones), `components/sala_card` y `components/agregar_producto_exhibicion`.
+
+### Lista
+
+- `query_ubicaciones` con `activo` (Activas por defecto o Inactivas) y `cliente_tipo` Distribuidor o Propio.
+- comercial, promotor y asesor_tecnico solo ven las salas cuyo `asesor_id` es él o uno de sus colaboradores; el resto ve todas. El detalle aplica el mismo alcance.
+- Búsqueda `iniciaPor` en sala, cliente, dirección, contacto, ciudad, departamento, zona, coordinador, NIT y NIT del cliente.
+- Asesor (desarrollador, mac, coordinador_comercial, director_comercial, gerente) y último mantenimiento: No registra, o más de 2, 3, 4 o 5 meses desde `ultimo_mantenimiento_fecha_cierre` (mismo día del mes, como `esMayorADosMeses`). En FlutterFlow el filtro de mantenimiento no se aplica en la rama de comercial, promotor y asesor técnico; aquí se aplica a todos.
+- Muestra hasta 200 salas y lee la consulta por páginas de 1000 filas (límite de la API).
+- No se construyó la descarga CSV de `query_productos_ubicaciones` (desarrollador, mac, coordinador_comercial, gerente, solo escritorio).
+
+### Detalle de la sala
+
+| Acción | Escritura | Roles |
+|---|---|---|
+| Guardar datos | `Ubicaciones`: nombre, contacto, teléfono, dirección, NIT, `ciudad_id`, `activo`, POP (baños, cocinas, hidros, labores, no aplica), `permite_exhibir`, `modified_by`, `modified_at` | todos con acceso |
+| Cambiar asesor | `Ubicaciones.asesor_id` (usuarios comercial, mac, coordinador_comercial, director_comercial, ecommerce) | desarrollador, mac, coordinador_comercial, gerente |
+| Agregar producto | `productos_ubicaciones` insert (`producto_id`, `ubicacion_id`, `created_by`, `comentario` = nombre, `mueble_marcado`); pregunta por la marca Firplak si el nombre es de mueble (`mbl`/`mueble`) | todos con acceso |
+| Marcar o desmarcar mueble | `productos_ubicaciones.mueble_marcado` | todos con acceso |
+| Quitar producto | `productos_ubicaciones` delete con confirmación | todos con acceso |
+| Fotos o videos | bucket `exhibiciones` + `Ubicaciones.fotos` (agregar o quitar de la lista) | todos con acceso |
+| Ver en SharePoint | enlace a la lista de exhibición por `sharepoint_id` | desarrollador, mac |
+| Solicitar mantenimiento | abre Solicitar servicio con tipo mantenimiento, canal (ids 515 y 516 son ecommerce, el resto distribuidor), facturado no, la sala, sus productos con cantidad 1 y la observación fija | sala activa, todos los productos con SKU, rol con acceso a Solicitar servicio (no distribuidores) |
+
+Validadores: NIT (5+ caracteres, solo números y guiones), nombre, contacto (5+ letras; aquí se aceptan tildes y ñ, que el original rechaza), teléfono (7+ caracteres, números, + y -), dirección y ciudad obligatoria.
+
+Diferencias y pendientes:
+- El buscador de productos de FlutterFlow carga todo el catálogo (unos 19 000) en el navegador; aquí se acota en la base con "contiene" por nombre o SKU, o el grupo exacto, y después se ordena por nombre.
+- Las fotos se guardan en `exhibiciones/salas/{id}/`. El bucket es público, como en FlutterFlow.
+- `Crear sala` se abre desde Base de datos y desde el buscador de cliente, no desde Exhibiciones; se construye con Base de datos.

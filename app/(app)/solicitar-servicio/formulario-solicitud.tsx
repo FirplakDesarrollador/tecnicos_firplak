@@ -54,7 +54,16 @@ import {
   type RepuestoOpcion,
 } from "./acciones";
 
-type Elegido = { id: number; nombre: string; detalle: string; cantidad: number };
+export type Elegido = { id: number; nombre: string; detalle: string; cantidad: number };
+
+/** Valores con que abre el formulario (p. ej. "Solicitar mantenimiento" desde una sala). */
+export type InicialSolicitud = {
+  tipo: string;
+  canal: string;
+  observaciones: string;
+  lugar: Lugar;
+  productos: Elegido[];
+};
 
 /** Espera a que la persona deje de escribir antes de buscar. */
 function useDemorado<T>(valor: T, ms = 350): T {
@@ -80,23 +89,25 @@ export function FormularioSolicitud({
   numero,
   nombres,
   apellidos,
+  inicial,
 }: {
   numero: number;
   nombres: string;
   apellidos: string;
+  inicial?: InicialSolicitud;
 }) {
   const id = useId();
-  const [tipo, setTipo] = useState("");
-  const [canal, setCanal] = useState("");
+  const [tipo, setTipo] = useState(inicial?.tipo ?? "");
+  const [canal, setCanal] = useState(inicial?.canal ?? "");
   const [numeroPedido, setNumeroPedido] = useState("");
   const [facturadoElegido, setFacturadoElegido] = useState(false);
   const [decision, setDecision] = useState("");
   const [aplicaCliente, setAplicaCliente] = useState(false);
-  const [lugar, setLugar] = useState<Lugar | null>(null);
+  const [lugar, setLugar] = useState<Lugar | null>(inicial?.lugar ?? null);
   const [cliente, setCliente] = useState<ClienteFinal | null>(null);
-  const [productos, setProductos] = useState<Elegido[]>([]);
+  const [productos, setProductos] = useState<Elegido[]>(inicial?.productos ?? []);
   const [repuestos, setRepuestos] = useState<Elegido[]>([]);
-  const [observaciones, setObservaciones] = useState("");
+  const [observaciones, setObservaciones] = useState(inicial?.observaciones ?? "");
   const [adjuntos, setAdjuntos] = useState<ArchivoSubido[]>([]);
   const [soportes, setSoportes] = useState<string[]>([]);
   const [subiendo, setSubiendo] = useState(false);

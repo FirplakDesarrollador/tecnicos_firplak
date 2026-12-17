@@ -4,6 +4,7 @@
  */
 import { createClient } from "@/lib/supabase/server";
 import type { Usuario } from "@/lib/datos/sesion";
+import { paginar } from "@/lib/datos/paginar";
 import { ROLES_TECNICOS, puedeVerModulo } from "@/lib/permisos";
 import {
   COLUMNAS_SERVICIO,
@@ -42,9 +43,9 @@ export async function listarServicios(
   if (alcance === "coordinador") consulta = consulta.eq("coordinador_id", usuario.id);
   if (alcance === "director") consulta = consulta.or(`comercial_id.eq.${usuario.id},coordinador_id.eq.${usuario.id}`);
   if (alcance === "comercial") consulta = consulta.in("comercial_id", [usuario.id, ...usuario.colaboradores]);
-  const { data, error } = await consulta.order("created_at", { ascending: true }).limit(5000).returns<Servicio[]>();
-  if (error) return { datos: null, error: error.message };
-  return { datos: data ?? [], error: null };
+  return paginar((desde, hasta) =>
+    consulta.order("created_at", { ascending: true }).order("id", { ascending: true }).range(desde, hasta).returns<Servicio[]>(),
+  );
 }
 
 /** Un servicio, solo si está en el alcance del usuario. */
@@ -99,9 +100,9 @@ export async function listarAprobaciones(
   const supabase = await createClient();
   let consulta = supabase.from("query_servicios").select(COLUMNAS_SERVICIO).eq(`${columna}->>estado`, estado);
   if (soloAbiertosEnAprobaciones(usuario.rol)) consulta = consulta.eq("estado", true);
-  const { data, error } = await consulta.order("created_at", { ascending: true }).limit(2000).returns<Servicio[]>();
-  if (error) return { datos: null, error: error.message };
-  return { datos: data ?? [], error: null };
+  return paginar((desde, hasta) =>
+    consulta.order("created_at", { ascending: true }).order("id", { ascending: true }).range(desde, hasta).returns<Servicio[]>(),
+  );
 }
 
 export type Comentario = {
