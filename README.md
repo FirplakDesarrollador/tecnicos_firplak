@@ -30,6 +30,15 @@ Copie `.env.example` como `.env` y complete `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_P
 
 La aplicación usa Supabase Auth con correo y contraseña. No hay registro público ni recuperación de contraseña: los usuarios se crean en el panel de Supabase. `proxy.ts` refresca la sesión y envía a `/login` a quien no la tenga.
 
+## Módulos del técnico
+
+Copiados de la app de FlutterFlow `appserviciosfpk` (análisis completo en `docs/analisis-modulos-tecnico.md`):
+
+- `/mi-agenda`: semana del técnico, visitas abiertas y espacios bloqueados. En cada visita: iniciar, diagnóstico (con fotos, video o PDF), conceptos de calidad en garantías, trabajo realizado y cierre con Habeas Data y firma. También crea y elimina eventos personales.
+- `/historial`: servicios pendientes o terminados del técnico, con filtros por fecha y búsqueda.
+
+Los datos se leen y escriben en el servidor con la sesión del usuario (`lib/datos/agenda.ts` y `app/(app)/mi-agenda/acciones.ts`). Cada consulta filtra por el técnico de la sesión (`Usuarios.user_id`) y cada acción comprueba que la visita sea suya, porque las políticas RLS actuales no lo garantizan. Las fechas se manejan como hora de pared de Bogotá (`lib/fechas.ts`).
+
 ## Identidad visual
 
 Sigue el Manual de identidad web Firplak (`docs/manual-identidad-web.md` en Indicadores Firplak):

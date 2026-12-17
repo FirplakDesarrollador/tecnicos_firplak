@@ -1,0 +1,406 @@
+/**
+ * Reglas de la agenda del técnico, copiadas de la app de FlutterFlow
+ * (components/visit_card, pages/mi_agenda, pages/historial_servicios y las
+ * funciones de flutter_flow/custom_functions.dart). Sin red ni base de datos.
+ */
+import {
+  UN_DIA_MS,
+  aMarca,
+  diaSemana,
+  inicioDelDia,
+  mismoDia,
+} from "./fechas";
+
+/** Fila de la vista `query_visita_servicio` (columnas que usa la app). */
+export type Visita = {
+  id: number;
+  tecnico_id: number;
+  servicio_id: number | null;
+  estado: boolean;
+  recurrente: boolean;
+  dia_recurrente: string[] | null;
+  nombre: string;
+  reagendado: boolean;
+  personal: boolean;
+  fecha_hora_inicio: string | null;
+  fecha_hora_fin: string | null;
+  fecha_hora_inicio_real: string | null;
+  fecha_hora_fin_real: string | null;
+  ocurriendo: boolean;
+  entrega_parcial: boolean;
+  created_at: string | null;
+  consecutivo: string | null;
+  tipo_de_servicio: string | null;
+  ubicacion_ciudad: string | null;
+  ubicacion_direccion: string | null;
+  ubicacion_contacto: string | null;
+  ubicacion_telefono: string | null;
+  ubicacion_nombre: string | null;
+  consumidor_ciudad: string | null;
+  consumidor_direccion: string | null;
+  consumidor_descripcion_direccion: string | null;
+  consumidor_contacto: string | null;
+  consumidor_telefono: string | null;
+  diagnostico_servicio: string | null;
+  documentos_diagnostico: string[] | null;
+  trabajo_realizado_servicio: string | null;
+  documentos_trabajo_realizado: string[] | null;
+  nombre_persona_recibe: string | null;
+  telefono_persona_recibe: string | null;
+  cedula_persona_recibe: string | null;
+  correo_persona_recibe: string | null;
+};
+
+/** Columnas que se piden a la vista (sin la firma, que pesa). */
+export const COLUMNAS_VISITA = [
+  "id",
+  "tecnico_id",
+  "servicio_id",
+  "estado",
+  "recurrente",
+  "dia_recurrente",
+  "nombre",
+  "reagendado",
+  "personal",
+  "fecha_hora_inicio",
+  "fecha_hora_fin",
+  "fecha_hora_inicio_real",
+  "fecha_hora_fin_real",
+  "ocurriendo",
+  "entrega_parcial",
+  "created_at",
+  "consecutivo",
+  "tipo_de_servicio",
+  "ubicacion_ciudad",
+  "ubicacion_direccion",
+  "ubicacion_contacto",
+  "ubicacion_telefono",
+  "ubicacion_nombre",
+  "consumidor_ciudad",
+  "consumidor_direccion",
+  "consumidor_descripcion_direccion",
+  "consumidor_contacto",
+  "consumidor_telefono",
+  "diagnostico_servicio",
+  "documentos_diagnostico",
+  "trabajo_realizado_servicio",
+  "documentos_trabajo_realizado",
+  "nombre_persona_recibe",
+  "telefono_persona_recibe",
+  "cedula_persona_recibe",
+  "correo_persona_recibe",
+].join(",");
+
+export function vacio(valor: string | null | undefined): boolean {
+  return valor === null || valor === undefined || valor.trim() === "";
+}
+
+/** Siguiente paso de la visita, en el orden de la tarjeta de FlutterFlow. */
+export type Paso =
+  | "iniciar"
+  | "diagnostico"
+  | "trabajo"
+  | "finalizar"
+  | "terminado"
+  | "cancelado"
+  | "no_disponible";
+
+/** Margen para iniciar antes de la hora agendada (FlutterFlow: ahora + 2 h). */
+export const MARGEN_INICIO_MS = 2 * 60 * 60 * 1000;
+
+export function pasoVisita(
+  v: Visita,
+  contexto: { ahora: number; otraEnCurso: boolean },
+): Paso {
+  const iniciada = !vacio(v.fecha_hora_inicio_real);
+  const conDiagnostico = !vacio(v.diagnostico_servicio);
+  const conTrabajo = !vacio(v.trabajo_realizado_servicio);
+  const inicio = aMarca(v.fecha_hora_inicio);
+
+  if (
+    !iniciada &&
+    !contexto.otraEnCurso &&
+    inicio !== null &&
+    contexto.ahora + MARGEN_INICIO_MS >= inicio
+  ) {
+    return "iniciar";
+  }
+  if (iniciada && v.ocurriendo && conDiagnostico && !conTrabajo) return "trabajo";
+  if (iniciada && v.ocurriendo && !conDiagnostico) return "diagnostico";
+  if (iniciada && v.ocurriendo && conDiagnostico && conTrabajo) return "finalizar";
+  if (
+    iniciada &&
+    !v.ocurriendo &&
+    !v.estado &&
+    !v.reagendado &&
+    !vacio(v.fecha_hora_fin_real)
+  ) {
+    return "terminado";
+  }
+  if (iniciada && !v.ocurriendo && !v.estado && v.reagendado) return "cancelado";
+  return "no_disponible";
+}
+
+/** ¿Hay otra visita propia en curso? (bloquea "Iniciar" en FlutterFlow) */
+export function otraVisitaEnCurso(visitas: Visita[], id: number): boolean {
+  return visitas.some((v) => v.ocurriendo && v.id !== id);
+}
+
+/** Datos de contacto: del consumidor si tiene contacto, si no de la ubicación. */
+export function contactoVisita(v: Visita) {
+  const delConsumidor = !vacio(v.consumidor_contacto);
+  return {
+    ciudad: delConsumidor ? v.consumidor_ciudad : v.ubicacion_ciudad,
+    direccion: delConsumidor ? v.consumidor_direccion : v.ubicacion_direccion,
+    detalleDireccion: delConsumidor ? v.consumidor_descripcion_direccion : null,
+    contacto: delConsumidor ? v.consumidor_contacto : v.ubicacion_contacto,
+    telefono: delConsumidor ? v.consumidor_telefono : v.ubicacion_telefono,
+  };
+}
+
+/** `validarFecha`: ¿la fecha está entre inicio y fin, comparando solo días? */
+export function fechaEnRango(
+  inicio: number | null,
+  fin: number | null,
+  evaluar: number | null,
+): boolean {
+  if (inicio === null || fin === null || evaluar === null) return false;
+  const d = inicioDelDia(evaluar);
+  return d >= inicioDelDia(inicio) && d <= inicioDelDia(fin);
+}
+
+/** ¿El evento aparece en este día de la agenda? */
+export function ocurreEnDia(v: Visita, dia: number): boolean {
+  const inicio = aMarca(v.fecha_hora_inicio);
+  if (!v.recurrente) return inicio !== null && mismoDia(inicio, dia);
+  return (
+    (v.dia_recurrente ?? []).map(String).includes(diaSemana(dia)) &&
+    fechaEnRango(inicio, aMarca(v.fecha_hora_fin), dia)
+  );
+}
+
+/** Eventos de un día, ordenados por hora de inicio. */
+export function eventosDelDia(visitas: Visita[], dia: number): Visita[] {
+  return visitas
+    .filter((v) => ocurreEnDia(v, dia))
+    .sort((a, b) => horaDelDia(a.fecha_hora_inicio) - horaDelDia(b.fecha_hora_inicio));
+}
+
+function horaDelDia(valor: string | null): number {
+  const marca = aMarca(valor);
+  return marca === null ? 0 : marca - inicioDelDia(marca);
+}
+
+/** Tipos de servicio de garantía (`iniciaPor('garantia', tipo)`). */
+export function esGarantia(tipo: string | null | undefined): boolean {
+  return iniciaPor("garantia", tipo);
+}
+
+/**
+ * `iniciaPor` de FlutterFlow: compara sin tildes, mayúsculas ni espacios y
+ * acepta que la búsqueda esté contenida o sea una subsecuencia del campo.
+ */
+export function iniciaPor(
+  busqueda: string | null | undefined,
+  campo: string | null | undefined,
+): boolean {
+  if (!busqueda || busqueda.trim() === "") return true;
+  if (!campo || campo.trim() === "") return false;
+  const normalizar = (t: string) =>
+    t
+      .toLowerCase()
+      .trim()
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/ /g, "");
+  const b = normalizar(busqueda);
+  const c = normalizar(campo);
+  if (c.includes(b)) return true;
+  let i = 0;
+  for (const letra of c) {
+    if (i < b.length && b[i] === letra) i++;
+  }
+  return i === b.length;
+}
+
+/**
+ * Filtros del historial. En FlutterFlow la búsqueda y la fecha se combinan con
+ * O (y por eso casi no filtran); aquí se combinan con Y.
+ */
+export function filtrarHistorial(
+  visitas: Visita[],
+  filtros: { busqueda?: string | null; fecha?: number | null },
+): Visita[] {
+  return visitas.filter((v) => {
+    const texto = filtros.busqueda?.trim();
+    const coincideTexto =
+      !texto ||
+      iniciaPor(texto, v.consecutivo) ||
+      iniciaPor(texto, v.consumidor_ciudad) ||
+      iniciaPor(texto, v.ubicacion_ciudad);
+    const inicio = aMarca(v.fecha_hora_inicio);
+    const coincideFecha =
+      filtros.fecha === null ||
+      filtros.fecha === undefined ||
+      (inicio !== null && mismoDia(inicio, filtros.fecha));
+    return coincideTexto && coincideFecha;
+  });
+}
+
+/* ---------- Eventos personales (bloquear espacios en la agenda) ---------- */
+
+export type NuevoEvento = {
+  recurrente: boolean;
+  /** Fecha de inicio con la hora de inicio. */
+  inicio: number;
+  /** Recurrente: fecha final con la hora de fin. No recurrente: fecha de inicio con la hora de fin. */
+  fin: number;
+  /** Días "1"…"7" (solo recurrente). */
+  dias: string[];
+};
+
+/** `validaHoras`: ¿se cruzan las franjas horarias, sin mirar la fecha? */
+export function horasSeCruzan(
+  inicioRango: number | null,
+  finRango: number | null,
+  horaInicio: number | null,
+  horaFin: number | null,
+): boolean {
+  if (
+    inicioRango === null ||
+    finRango === null ||
+    horaInicio === null ||
+    horaFin === null
+  ) {
+    return false;
+  }
+  const h = (m: number) => {
+    const d = new Date(m);
+    return d.getUTCHours() + d.getUTCMinutes() / 60;
+  };
+  const ir = h(inicioRango);
+  const fr = h(finRango);
+  const hi = h(horaInicio);
+  const hf = h(horaFin);
+  return (hi >= ir && hi < fr) || (hf > ir && hf <= fr) || (hi < ir && hf > fr);
+}
+
+/** `obtenerFechasEnRango`: de `inicio` a `fin`, día por día. */
+function fechasEnRango(inicio: number, fin: number): number[] {
+  const fechas: number[] = [];
+  for (let f = inicio; f <= fin; f += UN_DIA_MS) fechas.push(f);
+  return fechas;
+}
+
+/** Visitas abiertas del técnico con las que se cruza el nuevo evento. */
+export function conflictosEvento(nuevo: NuevoEvento, existentes: Visita[]): Visita[] {
+  return existentes.filter((e) => {
+    const eInicio = aMarca(e.fecha_hora_inicio);
+    const eFin = aMarca(e.fecha_hora_fin);
+    if (!horasSeCruzan(nuevo.inicio, nuevo.fin, eInicio, eFin)) return false;
+    const eDias = (e.dia_recurrente ?? []).map(String);
+
+    if (nuevo.recurrente) {
+      if (!e.recurrente) {
+        return (
+          fechaEnRango(nuevo.inicio, nuevo.fin, eInicio) &&
+          eInicio !== null &&
+          nuevo.dias.includes(diaSemana(eInicio))
+        );
+      }
+      if (eInicio === null || eFin === null) return false;
+      const nuevosDias = new Set(
+        fechasEnRango(inicioDelDia(nuevo.inicio), inicioDelDia(nuevo.fin)),
+      );
+      const diasComunes = new Set(
+        fechasEnRango(eInicio, eFin)
+          .filter((f) => nuevosDias.has(inicioDelDia(f)))
+          .map(diaSemana),
+      );
+      const diasDeAmbos = eDias.filter((d) => nuevo.dias.includes(d));
+      return diasDeAmbos.some((d) => diasComunes.has(d));
+    }
+
+    if (!e.recurrente) return eInicio !== null && mismoDia(eInicio, nuevo.inicio);
+    return (
+      eDias.includes(diaSemana(nuevo.inicio)) &&
+      fechaEnRango(eInicio, eFin, nuevo.inicio)
+    );
+  });
+}
+
+export const DIAS_SEMANA = [
+  { valor: "1", nombre: "Lunes" },
+  { valor: "2", nombre: "Martes" },
+  { valor: "3", nombre: "Miércoles" },
+  { valor: "4", nombre: "Jueves" },
+  { valor: "5", nombre: "Viernes" },
+  { valor: "6", nombre: "Sábado" },
+  { valor: "7", nombre: "Domingo" },
+] as const;
+
+/** Horas de 5 a 21 y minutos 00 o 30, como en FlutterFlow. */
+export const HORAS_EVENTO = Array.from({ length: 17 }, (_, i) => i + 5);
+export const MINUTOS_EVENTO = [0, 30] as const;
+
+/* ---------- Adjuntos ---------- */
+
+export const BUCKET_SERVICIOS = "servicios";
+/** Límite del bucket `servicios` (50 MB por archivo). */
+export const TAMANO_MAXIMO_ARCHIVO = 50 * 1024 * 1024;
+
+/**
+ * Ruta del archivo en el bucket, como `_getStoragePath` de FlutterFlow:
+ * `{consecutivo}/documentos/{marca en µs}[_{índice}].{ext}` (video siempre .mp4).
+ */
+export function rutaDocumento(
+  consecutivo: string,
+  nombreOriginal: string,
+  opciones: { esVideo?: boolean; indice?: number; marcaMicros: number },
+): string {
+  const ext = opciones.esVideo
+    ? "mp4"
+    : (nombreOriginal.split(".").pop() ?? "bin").toLowerCase();
+  const indice = opciones.indice !== undefined ? `_${opciones.indice}` : "";
+  return `${carpetaDocumentos(consecutivo)}/${opciones.marcaMicros}${indice}.${ext}`;
+}
+
+export function carpetaDocumentos(consecutivo: string): string {
+  return `${consecutivo.replace(/\/+$/, "")}/documentos`;
+}
+
+/** ¿La URL es un archivo público del bucket en la carpeta del servicio? */
+export function urlDocumentoValida(
+  url: string,
+  baseSupabase: string,
+  consecutivo: string,
+): boolean {
+  const prefijo = `${baseSupabase.replace(/\/+$/, "")}/storage/v1/object/public/${BUCKET_SERVICIOS}/${carpetaDocumentos(consecutivo)}/`;
+  if (!url.startsWith(prefijo)) return false;
+  const resto = url.slice(prefijo.length);
+  return /^[\w.-]+$/.test(resto) && !resto.includes("..");
+}
+
+export type TipoDocumento = "imagen" | "video" | "pdf" | "otro";
+
+export function tipoDocumento(url: string): TipoDocumento {
+  const ext = url.split("?")[0].split(".").pop()?.toLowerCase() ?? "";
+  if (["jpg", "jpeg", "png", "webp", "gif", "heic"].includes(ext)) return "imagen";
+  if (["mp4", "mov", "webm", "3gp"].includes(ext)) return "video";
+  if (ext === "pdf") return "pdf";
+  return "otro";
+}
+
+/** "garantia_sin_pedido" → "Garantía sin pedido" */
+export function nombreTipoServicio(tipo: string | null | undefined): string {
+  if (!tipo) return "Sin tipo de servicio";
+  const texto = tipo
+    .replace(/_/g, " ")
+    .replace(/\bgarantia\b/g, "garantía")
+    .replace(/\binstalacion\b/g, "instalación")
+    .replace(/\breparacion\b/g, "reparación")
+    .replace(/\batencion\b/g, "atención")
+    .replace(/\breposicion\b/g, "reposición")
+    .replace(/\blogistica\b/g, "logística");
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
