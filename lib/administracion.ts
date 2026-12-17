@@ -53,3 +53,13 @@ export function urlFotoValida(url: string, baseSupabase: string): boolean {
   const prefijo = `${baseSupabase.replace(/\/+$/, "")}/storage/v1/object/public/${BUCKET_PUBLICO}/fotos/usuarios/`;
   return url.startsWith(prefijo) && /^[\w.-]+$/.test(url.slice(prefijo.length));
 }
+
+// ---- Ayuda (pages/ayuda) ----
+
+export type Ayuda = { id: number; titulo: string; link: string; descripcion: string };
+
+/** FlutterFlow separa por las tres últimas letras del enlace: videos "mp4" e imágenes "jpg". */
+export function separarAyudas(lista: Ayuda[]): { videos: Ayuda[]; imagenes: Ayuda[] } {
+  const fin = (a: Ayuda) => a.link.slice(-3);
+  return { videos: lista.filter((a) => fin(a) === "mp4"), imagenes: lista.filter((a) => fin(a) === "jpg") };
+}

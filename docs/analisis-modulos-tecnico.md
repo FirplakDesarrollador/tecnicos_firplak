@@ -334,3 +334,10 @@ Origen: `pages/management` y `components/user_card`.
   - FlutterFlow inicia sesión como el usuario nuevo al crearlo; aquí se crea con un cliente sin sesión y quien lo crea sigue en la suya.
   - FlutterFlow pide nombres, apellidos y rol pero no los guarda en ninguna tabla. Aquí viajan como metadatos de la cuenta y tampoco se escriben en `Usuarios`: `Usuarios.id` es `bigint` sin valor por defecto, y el disparador de `auth.users` crea la fila en `CRM_Usuarios`, no en `Usuarios`. **Pendiente en la base:** definir cómo se crea la fila de `Usuarios` con rol al crear la cuenta (secuencia para `id` o disparador).
   - Si el proyecto exige confirmar el correo, la persona debe confirmar antes de entrar.
+
+## 14. Ayuda (`/ayuda`)
+
+Origen: `pages/ayuda`, tabla `ayudas` (`titulo_ayuda`, `link_ayuda`, `descripcion_ayuda`) ordenada por `created_at`.
+
+- Igual que FlutterFlow, separa por las tres últimas letras del enlace: `mp4` en Videotutoriales (reproductor con controles) y `jpg` en Guías ilustradas. Otros formatos no se muestran en ninguna de las dos apps.
+- Solo se muestran enlaces `https://`. No hay escrituras.

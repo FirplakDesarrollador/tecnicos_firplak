@@ -23,3 +23,13 @@ describe("administración", () => {
     expect(urlFotoValida(`${base}/storage/v1/object/public/publico/otra/5.jpg`, base)).toBe(false);
   });
 });
+
+describe("ayuda", () => {
+  it("separa videos e imágenes por la extensión, como FlutterFlow", async () => {
+    const { separarAyudas } = await import("./administracion");
+    const a = (id: number, link: string) => ({ id, titulo: "", descripcion: "", link });
+    const r = separarAyudas([a(1, "https://x/v.mp4"), a(2, "https://x/i.jpg"), a(3, "https://x/d.pdf")]);
+    expect(r.videos.map((x) => x.id)).toEqual([1]);
+    expect(r.imagenes.map((x) => x.id)).toEqual([2]);
+  });
+});
