@@ -392,3 +392,16 @@ Origen: `pages/base_datos`, `pages/crear_sala`, `pages/cliente_final_detalles`, 
   - En Salas, FlutterFlow vuelve a consultar con `cliente_nombre ilike` además del filtro local; aquí se usa solo el filtro local sobre todas las salas activas.
   - Los clientes finales son decenas de miles: sin búsqueda se muestran los primeros 300 por nombre, y con búsqueda se filtra en la base con "contiene" en nombre, cédula, dirección, ciudad, teléfono y correo.
   - Las listas muestran hasta 300 filas.
+
+## 17. Inventario almacenes (`/almacenes` y `/almacenes/[id]`)
+
+Origen: `pages/almacenes`, `pages/inventario_almacen`, `components/inventory_product_card`, `components/agregar_producto_inventario` y `components/movimientos_card`.
+
+- Lista: `query_ubicaciones` con `cliente_tipo = 'Distribuidor'` y activos (o inactivos). comercial, promotor, asesor_tecnico y promotor_tecnico solo ven los de su `asesor_id` o el de sus colaboradores; el resto ve todos. Búsqueda `iniciaPor` como Exhibiciones; filtro de asesor para desarrollador, mac, coordinador_comercial, director_comercial y gerente.
+- Inventario: `query_inventario_almacenes` del almacén por descripción, con búsqueda por SKU o descripción y filtro por grupo.
+- Ajustar cantidad: actualiza `inventario_almacenes.cantidad` y registra `movimientos_inventario` (`cantidad_anterior`, `cantidad_nueva`, `movimiento`, `observacion`, `created_by`). La cantidad no puede ser negativa.
+- Añadir producto: `inventario_almacenes` con cantidad 0 (`created_at`, `modified_by`, `modified_at`); no se repite un producto del almacén.
+- Eliminar producto: borra la fila de `inventario_almacenes` con confirmación. Si la base no borra los movimientos en cascada, la app avisa que no se pudo.
+- Movimientos: últimos 20 de `query_movi_invent_almacenes`.
+- No se construyó la descarga del inventario (`descargarInventarioAlmacenes`, solo desarrollador, mac, coordinador_comercial, director_comercial y gerente).
+- Sin transacción: si la cantidad cambia y el movimiento falla, la app lo avisa (igual que FlutterFlow, que hace dos escrituras).
