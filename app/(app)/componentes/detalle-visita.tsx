@@ -136,7 +136,7 @@ export function Seccion({ titulo, children }: { titulo: string; children: React.
   );
 }
 
-function Dato({ etiqueta, valor }: { etiqueta: string; valor: React.ReactNode }) {
+export function Dato({ etiqueta, valor }: { etiqueta: string; valor: React.ReactNode }) {
   const sinValor = valor === null || valor === undefined || (typeof valor === "string" && vacio(valor));
   return (
     <div className="grid gap-0.5 sm:grid-cols-[11rem_1fr] sm:gap-4">
@@ -152,7 +152,7 @@ function TextoLargo({ texto }: { texto: string }) {
   return <p className="text-[0.9375rem] leading-relaxed whitespace-pre-line text-texto">{texto}</p>;
 }
 
-function Documentos({ urls }: { urls: string[] | null }) {
+export function Documentos({ urls }: { urls: string[] | null }) {
   if (!urls || urls.length === 0) return null;
   return (
     <ul className="flex flex-wrap gap-2">

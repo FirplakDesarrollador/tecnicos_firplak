@@ -244,3 +244,57 @@ Diferencias y pendientes:
 - `asesor_mac_id` excluye a los usuarios 26, 6 y 66, escritos en el código de FlutterFlow. Se copió igual (`MAC_SIN_ASESORIA`); conviene decidir si debe ser una regla por rol.
 - `service_parent_id` solo se llena en FlutterFlow cuando la solicitud se abre desde el detalle de otro servicio; aquí queda en `null` hasta construir ese detalle.
 - `nuevo_consecutivo` se lee al abrir la página; dos personas al mismo tiempo pueden tomar el mismo número (igual que en FlutterFlow). El chequeo de repetido evita el duplicado, pero la segunda debe volver a abrir la página.
+
+## 10. Servicios abiertos (`/servicios` y `/servicios/[id]`)
+
+Origen: `pages/services_list`, `pages/services_details`, `components/service_card`, `components/commenting_thread`, `components/comment_modal`.
+
+### Qué servicios ve cada rol
+
+Todos leen `query_servicios` con `estado = true`, del más antiguo al más nuevo. El alcance se aplica en el servidor (lista y detalle), porque RLS deja leer todo:
+
+| Rol | Alcance |
+|---|---|
+| desarrollador, gerente, mac | Todos los abiertos |
+| director_comercial | `comercial_id` o `coordinador_id` es él |
+| coordinador_servicio, coordinador_tecnico | `coordinador_id` es él |
+| Resto con acceso (comercial, ecommerce, calidad, auxiliar_pedidos, distribuidores…) | `comercial_id` es él o uno de `Usuarios.id_colaboradores` |
+
+Pendiente de decisión: en la lista de FlutterFlow hay una excepción por correo que da a un usuario el alcance "todos". No se copió al código (ver §8).
+
+### Filtros
+
+- Búsqueda con `iniciaPor` sobre 12 campos (consecutivo, asesor, sala, pedido, ciudades, tipo, cédula y nombre del técnico, departamento y dirección del cliente final).
+- Fecha de solicitud (día en Bogotá).
+- Estado de la visita y técnico: coord_servicio, coord_tecnico, desarrollador, gerente, mac, promotor_tecnico_comercial, promotor_tecnico_exhibiciones.
+- Asesor mac: desarrollador, mac, coord_servicio, gerente, coord_tecnico (usuarios mac con `user_id`, sin los ids 6 y 66, igual que FlutterFlow).
+- "Garantías sin asignar" (sin asesor mac en tipos de garantía, quebrados, error y reposición): todos menos distribuidores.
+- La lista muestra hasta 200 tarjetas y pide acotar con filtros si hay más.
+
+### Acciones del detalle y quién puede
+
+| Acción | Escritura | Roles | Condición |
+|---|---|---|---|
+| Número de pedido | `Servicios.numero_de_pedido` | todos menos tecnico | — |
+| Orden de venta | `orden_de_venta`, `pedido_digitado = true` | todos con acceso | — |
+| Aplica técnico | `aplica_tecnico` | desarrollador, mac, coord_servicio, coord_tecnico | abierto y sin visita activa |
+| Agendar técnico sin fecha | `Visitas` insert `nombre = 'Preagendado'` | desarrollador, coord_servicio, mac, coord_tecnico | abierto, sin preagendado ni visita activa |
+| Cancelar visita | `Comentarios` (`motivo_cancelacion_visita`) + `Visitas` `reagendado = true, estado = false` | todos con acceso | visita activa |
+| Agregar observación | `Comentarios` (`observacion_general`), mínimo 30 caracteres, fotos al bucket | todos con acceso | abierto |
+| Editar comentario propio | `Comentarios.contenido` | coord_servicio, tecnico, desarrollador, coord_tecnico | abierto |
+| Borrar comentario | `Comentarios` delete | desarrollador | — |
+| Cerrar servicio | observación obligatoria + `cerrado_por`, `estado = false`, `fecha_cierre` | desarrollador, coord_servicio, mac, gerente, coord_tecnico | abierto y sin visita activa |
+| Aprobación logística | `aprobacion_logistica = {estado, fecha, usuario, documento | observacion}` | desarrollador, auxiliar_novedades | estado Pendiente |
+| Aprobación director | `aprobacion_director = {estado, fecha, usuario}` | desarrollador, director_comercial | estado Pendiente |
+| Asesor mac | `asesor_mac_id` | desarrollador, mac | — |
+| Eliminar servicio | `Servicios` delete con confirmación | desarrollador | — |
+
+El cliente final se muestra a comercial, coord_servicio, coord_tecnico, desarrollador y mac, como en FlutterFlow.
+
+### Diferencias y pendientes
+
+- "Reabrir servicio" está oculto en FlutterFlow (`&& false`); no se construyó.
+- "Generar servicio enlazado" y "Solicitud de repuesto" del detalle no se copiaron en esta entrega; quedan pendientes. Los servicios relacionados (padre e hijos por `service_parent_id`) sí se listan.
+- La excepción por correo que permite editar en el detalle a tres usuarios queda como pendiente de decisión (§8).
+- El cierre escribe la observación y luego el servicio en dos pasos: sin transacción en la base, si el segundo falla queda la observación sin cierre (igual que FlutterFlow).
+- "Exportar servicios" (Excel) no se construyó.
