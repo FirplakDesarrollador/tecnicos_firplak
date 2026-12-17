@@ -308,3 +308,17 @@ Origen: `pages/services_list_close` y la función de la base `buscar_servicio(bu
 - Se muestran solo los cerrados (`estado = false`) y la tarjeta abre el mismo detalle de `/servicios/[id]`, en modo cerrado (sin agendar, observar ni cerrar).
 - Diferencia de seguridad: la función `buscar_servicio` recibe el `usuario_id` desde el navegador, así que cualquiera con sesión puede pedirla con otro id. Aquí la búsqueda se hace en el servidor con el usuario de la sesión y no se llama a la función. **Pendiente en la base:** que la función tome el usuario de `auth.uid()` en vez del parámetro.
 - Límite: 500 resultados.
+
+## 12. Aprobaciones (`/aprobaciones`)
+
+Origen: `pages/aprobaciones` y `components/aprobal_service_card` (la tarjeta abre `services_details`).
+
+- Tipo de aprobación: Director comercial (`aprobacion_director`), Servicio al cliente (`aprobacion_mac`) y Logística (`aprobacion_logistica`). Abre con el tipo del rol: director_comercial → Director, mac → Servicio al cliente, auxiliar_novedades → Logística; los demás eligen.
+- Pestañas Pendientes, Aprobados y Rechazados según `estado` del JSON de la aprobación (el filtro se hace en la base con `columna->>estado`).
+- Búsqueda por consecutivo con `iniciaPor`. El director comercial solo ve servicios abiertos.
+- Solo mac: estado del servicio (abiertos, cerrados, todos), rango de fechas de creación y asesor mac.
+- Lista todos los servicios, sin alcance por comercial ni coordinador, igual que FlutterFlow; por eso los roles de Aprobaciones pueden abrir el detalle de cualquier servicio.
+- La decisión se toma en el detalle del servicio (§10): director y logística. **La aprobación mac no tiene botón en FlutterFlow**: solo se crea en Pendiente al solicitar una garantía; queda pendiente definir quién y dónde la aprueba.
+- Diferencias:
+  - En FlutterFlow, si el asesor mac no está elegido, la lista solo muestra servicios sin asesor mac (compara con nulo), lo que también ocurre para director y logística, que no ven ese filtro. Aquí "sin elegir" muestra todos; parece un error del original y queda anotado.
+  - El filtro de asesor mac también se muestra en FlutterFlow para un correo específico; es una excepción por correo pendiente de decisión (§8) y no se copió.

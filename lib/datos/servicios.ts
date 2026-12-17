@@ -4,7 +4,7 @@
  */
 import { createClient } from "@/lib/supabase/server";
 import type { Usuario } from "@/lib/datos/sesion";
-import { ROLES_TECNICOS } from "@/lib/permisos";
+import { ROLES_TECNICOS, puedeVerModulo } from "@/lib/permisos";
 import {
   COLUMNAS_SERVICIO,
   MAC_EXCLUIDOS_FILTRO,
@@ -12,7 +12,11 @@ import {
   camposBusquedaCerrado,
   cerradoEnAlcance,
   servicioEnAlcance,
+  soloAbiertosEnAprobaciones,
+  TIPOS_APROBACION,
+  type EstadoPestana,
   type Servicio,
+  type TipoAprobacion,
 } from "@/lib/servicios";
 
 type Resultado<T> = { datos: T; error: null } | { datos: null; error: string };
@@ -57,7 +61,12 @@ export async function obtenerServicio(
     .returns<Servicio[]>();
   if (error) return { datos: null, error: error.message };
   const s = data?.[0] ?? null;
-  const visible = s && (servicioEnAlcance(s, usuario) || (s.estado === false && cerradoEnAlcance(s, usuario)));
+  // Aprobaciones lista todos los servicios (como FlutterFlow), así que esos roles abren cualquiera.
+  const visible =
+    s &&
+    (servicioEnAlcance(s, usuario) ||
+      (s.estado === false && cerradoEnAlcance(s, usuario)) ||
+      puedeVerModulo(usuario.rol, "aprobaciones"));
   return { datos: visible ? s : null, error: null };
 }
 
@@ -76,6 +85,21 @@ export async function buscarCerrados(usuario: Usuario, busqueda: string): Promis
   if (!cerradoEnAlcance({ comercial_id: -1, coordinador_id: -1 }, usuario))
     consulta = consulta.or(`coordinador_id.eq.${usuario.id},comercial_id.eq.${usuario.id}`);
   const { data, error } = await consulta.order("created_at", { ascending: true }).limit(500).returns<Servicio[]>();
+  if (error) return { datos: null, error: error.message };
+  return { datos: data ?? [], error: null };
+}
+
+/** Servicios con la aprobación del tipo en el estado de la pestaña. */
+export async function listarAprobaciones(
+  usuario: Usuario,
+  tipo: TipoAprobacion,
+  estado: EstadoPestana,
+): Promise<Resultado<Servicio[]>> {
+  const columna = TIPOS_APROBACION.find((t) => t.id === tipo)!.columna;
+  const supabase = await createClient();
+  let consulta = supabase.from("query_servicios").select(COLUMNAS_SERVICIO).eq(`${columna}->>estado`, estado);
+  if (soloAbiertosEnAprobaciones(usuario.rol)) consulta = consulta.eq("estado", true);
+  const { data, error } = await consulta.order("created_at", { ascending: true }).limit(2000).returns<Servicio[]>();
   if (error) return { datos: null, error: error.message };
   return { datos: data ?? [], error: null };
 }

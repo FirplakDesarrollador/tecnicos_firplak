@@ -78,3 +78,18 @@ describe("buscar servicio cerrado", () => {
     expect(camposBusquedaCerrado("comercial")).not.toContain("asesor_nombre");
   });
 });
+
+describe("aprobaciones", () => {
+  it("abre con el tipo del rol y filtra por rango de fechas", async () => {
+    const { tipoAprobacionInicial, filtrarAprobaciones } = await import("./servicios");
+    expect(tipoAprobacionInicial("auxiliar_novedades")).toBe("logistica");
+    expect(tipoAprobacionInicial("coordinador_servicio")).toBeNull();
+    const lista = [
+      base({ id: 1, created_at: "2026-03-01T15:00:00+00:00", estado: true }),
+      base({ id: 2, created_at: "2026-03-05T15:00:00+00:00", estado: false }),
+    ];
+    const f = { q: "", estadoServicio: "" as const, desde: "2026-03-02", hasta: "2026-03-31", asesorMac: null };
+    expect(filtrarAprobaciones(lista, f).map((s) => s.id)).toEqual([2]);
+    expect(filtrarAprobaciones(lista, { ...f, desde: "", estadoServicio: "Abiertos" }).map((s) => s.id)).toEqual([1]);
+  });
+});

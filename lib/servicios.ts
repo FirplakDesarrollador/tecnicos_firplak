@@ -274,3 +274,51 @@ export function cerradoEnAlcance(
 ): boolean {
   return rolEn(ROLES_CERRADOS_TODOS, usuario.rol) || s.comercial_id === usuario.id || s.coordinador_id === usuario.id;
 }
+
+// ---- Aprobaciones (pages/aprobaciones) ----
+
+export const TIPOS_APROBACION = [
+  { id: "director", texto: "Director comercial", columna: "aprobacion_director" },
+  { id: "mac", texto: "Servicio al cliente", columna: "aprobacion_mac" },
+  { id: "logistica", texto: "Logística", columna: "aprobacion_logistica" },
+] as const;
+export type TipoAprobacion = (typeof TIPOS_APROBACION)[number]["id"];
+
+export const ESTADOS_PESTANA = ["Pendiente", "Aprobado", "Rechazado"] as const;
+export type EstadoPestana = (typeof ESTADOS_PESTANA)[number];
+
+/** Tipo de aprobación con que abre la pantalla, según el rol. */
+export function tipoAprobacionInicial(rol: string | null): TipoAprobacion | null {
+  if (rol === "director_comercial") return "director";
+  if (rol === "mac") return "mac";
+  if (rol === "auxiliar_novedades") return "logistica";
+  return null;
+}
+
+/** Filtros de estado del servicio, fechas y asesor mac: solo para mac. */
+export const filtrosAvanzadosAprobacion = (rol: string | null) => rol === "mac";
+
+/** El director comercial solo ve servicios abiertos en Aprobaciones. */
+export const soloAbiertosEnAprobaciones = (rol: string | null) => rol === "director_comercial";
+
+export type FiltrosAprobacion = {
+  q: string;
+  estadoServicio: "" | "Abiertos" | "Cerrados";
+  desde: string;
+  hasta: string;
+  asesorMac: number | null;
+};
+
+/** Filtros que FlutterFlow aplica en el navegador sobre la lista. */
+export function filtrarAprobaciones(lista: Servicio[], f: FiltrosAprobacion): Servicio[] {
+  return lista.filter((s) => {
+    const dia = diaBogota(s.created_at);
+    return (
+      (!f.q.trim() || iniciaPor(f.q.trim(), s.consecutivo)) &&
+      (f.estadoServicio !== "Abiertos" || s.estado === true) &&
+      (f.estadoServicio !== "Cerrados" || s.estado === false) &&
+      (!f.desde || !f.hasta || (dia !== null && dia >= f.desde && dia <= f.hasta)) &&
+      (f.asesorMac === null || s.asesor_mac_id === f.asesorMac)
+    );
+  });
+}
