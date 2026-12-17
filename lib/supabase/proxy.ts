@@ -3,7 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "./env";
 import { rutaSegura } from "../redireccion";
 
-const RUTAS_PUBLICAS = ["/login"];
+const RUTA_LOGIN = "/login";
+// Rutas que se ven sin sesión. Con sesión, solo /login redirige al inicio.
+const RUTAS_PUBLICAS = [RUTA_LOGIN, "/sin-conexion"];
 
 export async function actualizarSesion(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -41,13 +43,13 @@ export async function actualizarSesion(request: NextRequest) {
 
   if (!conSesion && !esPublica) {
     const destino = request.nextUrl.clone();
-    destino.pathname = "/login";
+    destino.pathname = RUTA_LOGIN;
     destino.search = "";
     destino.searchParams.set("next", `${pathname}${search}`);
     return redirigirConCookies(destino, response);
   }
 
-  if (conSesion && esPublica) {
+  if (conSesion && pathname === RUTA_LOGIN) {
     const siguiente = rutaSegura(request.nextUrl.searchParams.get("next"));
     const destino = new URL(siguiente, request.url);
     return redirigirConCookies(destino, response);

@@ -1,26 +1,119 @@
 @import "tailwindcss";
 
+/*
+ * Paleta Firplak técnicos: porcelana, grafito, agua profunda, juntas de
+ * enchape (veta) y un toque de latón de grifería.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --fondo: #f2f4f3;
+  --superficie: #ffffff;
+  --tinta: #17242a;
+  --tinta-suave: #56666b;
+  --veta: #cbd5d4;
+  --agua: #0e5a6b;
+  --agua-hover: #0a4755;
+  --sobre-agua: #ffffff;
+  --panel: #0e5a6b;
+  --junta: rgb(255 255 255 / 0.13);
+  --laton: #b4873f;
+  --error-fondo: #fbedea;
+  --error-borde: #ebc3bb;
+  --error-tinta: #8a2a1c;
+  color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --fondo: #0c1619;
+    --superficie: #13232a;
+    --tinta: #e4ecea;
+    --tinta-suave: #9db0b0;
+    --veta: #263a41;
+    --agua: #5fb0c2;
+    --agua-hover: #7cc2d1;
+    --sobre-agua: #062229;
+    --panel: #0b3f4b;
+    --junta: rgb(255 255 255 / 0.08);
+    --error-fondo: #2a1614;
+    --error-borde: #5a2a24;
+    --error-tinta: #f2b8ae;
   }
 }
 
+@theme inline {
+  --color-fondo: var(--fondo);
+  --color-superficie: var(--superficie);
+  --color-tinta: var(--tinta);
+  --color-tinta-suave: var(--tinta-suave);
+  --color-veta: var(--veta);
+  --color-agua: var(--agua);
+  --color-agua-hover: var(--agua-hover);
+  --color-sobre-agua: var(--sobre-agua);
+  --color-panel: var(--panel);
+  --color-laton: var(--laton);
+  --color-error-fondo: var(--error-fondo);
+  --color-error-borde: var(--error-borde);
+  --color-error-tinta: var(--error-tinta);
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--fondo);
+  color: var(--tinta);
+}
+
+/* Títulos con la tipografía expandida, como rotulación industrial. */
+.expandida {
+  font-variation-settings: "wdth" 125;
+}
+
+/* Enchape: baldosas de 56 px con juntas finas sobre el azul agua. */
+.enchape {
+  --baldosa: 56px;
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(to right, var(--junta) 2px, transparent 2px),
+    linear-gradient(to bottom, var(--junta) 2px, transparent 2px);
+  background-size: var(--baldosa) var(--baldosa);
+  background-position: -1px -1px;
+}
+
+/* La pieza de latón se asienta una sola vez al cargar. */
+@keyframes asentar {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.pieza-laton {
+  animation: asentar 520ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pieza-laton {
+    animation: none;
+  }
+}
+
+@utility pt-seguro {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+@utility pb-seguro {
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+}
+
+@utility px-seguro {
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
 }
