@@ -405,3 +405,13 @@ Origen: `pages/almacenes`, `pages/inventario_almacen`, `components/inventory_pro
 - Movimientos: últimos 20 de `query_movi_invent_almacenes`.
 - No se construyó la descarga del inventario (`descargarInventarioAlmacenes`, solo desarrollador, mac, coordinador_comercial, director_comercial y gerente).
 - Sin transacción: si la cantidad cambia y el movimiento falla, la app lo avisa (igual que FlutterFlow, que hace dos escrituras).
+
+## 18. Agenda técnicos (`/agenda-tecnicos`)
+
+Origen: `pages/agenda_tecnicos` y `components/locked_card`. Roles: desarrollador, mac, coordinador_servicio, coordinador_tecnico.
+
+- Selector de técnico: `Usuarios` con rol tecnico, coordinador_tecnico, asesor_tecnico, promotor_tecnico, promotor_tecnico_exhibiciones, promotor_tecnico_comercial o tecnico_externo, por nombre.
+- Día de inicio: no más de 22 días atrás (como FlutterFlow). Se muestran 4 días desde ese día.
+- Visitas: `query_visita_servicio` del técnico con `estado = true` y `fecha_hora_fin` desde el día elegido; incluye eventos recurrentes por día de la semana y rango de fechas.
+- Cada día se divide en medias horas de 5:00 a 20:00. Las libres consecutivas se juntan en "Disponible"; las ocupadas muestran el servicio (consecutivo, tipo y horario) con enlace a `/servicios/[id]`, o el evento personal bloqueado.
+- Solo lectura, igual que FlutterFlow: el agendamiento con fecha se hace desde el detalle del servicio. En esta app ese detalle solo tiene "Agendar sin fecha" (Preagendado); agendar en una franja (`disponible_card`: duración de 1 a 8 horas, sin cruces, después de ahora) queda pendiente.

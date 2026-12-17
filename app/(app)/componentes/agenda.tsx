@@ -14,14 +14,17 @@ export function SelectorSemana({
   elegido,
   hoy,
   visitas,
+  ruta = "/mi-agenda?",
 }: {
   elegido: number;
   hoy: number;
   visitas: Visita[];
+  /** Ruta con la consulta ya abierta, p. ej. `/agenda-tecnicos?tecnico=4&`. */
+  ruta?: string;
 }) {
   const lunes = lunesDeLaSemana(elegido);
   const semana = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i));
-  const enlace = (d: number) => `/mi-agenda?dia=${aFechaISO(d)}`;
+  const enlace = (d: number) => `${ruta}dia=${aFechaISO(d)}`;
   const mes = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", month: "long", year: "numeric" }).format(
     elegido,
   );
