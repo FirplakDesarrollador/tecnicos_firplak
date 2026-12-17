@@ -423,3 +423,22 @@ Origen: `pages/informe_bi`. Roles: desarrollador, gerente, mac, coordinador_serv
 - FlutterFlow embebe un tablero publicado de Power BI con la dirección fija en el código. Aquí se lee de la variable de servidor `INFORME_BI_URL` (plantilla en `.env.example`), y solo se acepta `https://app.powerbi.com/...`. Esa dirección no se copió al repositorio: hay que tomarla de FlutterFlow y ponerla en `.env` y en el despliegue.
 - Sin la variable, la página muestra que el informe no está configurado.
 - Pendiente: es un enlace "Publicar en la web" de Power BI, que cualquiera con la dirección puede ver sin iniciar sesión. Si los datos son internos, conviene un informe con inicio de sesión de Microsoft o un embebido con token.
+
+## 20. Módulos fuera del menú
+
+En `lib/permisos.ts` cada módulo puede llevar `menu`:
+
+- `"nunca"`: no sale en el menú; se llega por otro camino.
+- `"oculto"`: en FlutterFlow la tarjeta está detrás de `if (false)`. Sale en el menú solo si `MOSTRAR_MODULOS_OCULTOS` es `true` (hoy `false`). Las rutas sí se abren por dirección para los roles del módulo, como en FlutterFlow, donde siguen registradas.
+
+Los roles de estos tres módulos no vienen de FlutterFlow (allí no tienen condición de rol): son una propuesta y quedan pendientes de decisión.
+
+### 20.1 Solicitudes de clientes (`/solicitudes` y `/solicitudes/[id]`, `menu: "nunca"`)
+
+Origen: `pages/solicitudes_list`, `solicituddetalle`, `components/solicitud_card`.
+
+- En FlutterFlow las abre el logo del inicio, sin condición de rol. Aquí se abren con un enlace "Solicitudes de clientes" bajo las tarjetas del inicio, para los roles que pueden crear servicios (los de Solicitar servicio menos distribuidores), porque las solicitudes traen datos personales y se convierten en servicios.
+- Lista: todas las filas de `solicitudes_clientes`, de la más nueva a la más vieja, con búsqueda por consecutivo, nombre, contacto, dirección, ciudad, cédula o teléfono.
+- Detalle: datos del cliente, servicio solicitado, productos (arreglo libre: grupo, medida, personas, calentador a gas, observaciones) y enlaces https a RUT, factura y soporte de pago.
+- Convertir: el formulario de Solicitar servicio con canal e-commerce, el tipo de la solicitud ("Instalación" → `instalacion`) y sus observaciones. Al crear el servicio se borra la fila de `solicitudes_clientes`, como FlutterFlow.
+- Diferencias con FlutterFlow, que fija `ubicacion_id = 2126`, `tipo_de_servicio = 'instalacion'`, `facturado = true` y el consecutivo de la solicitud: aquí se usan las reglas normales de Solicitar servicio (consecutivo nuevo, tipo y facturado elegidos, cliente final obligatorio en e-commerce). El consecutivo de la solicitud no pasa al servicio.

@@ -95,7 +95,7 @@ async function Agenda({ tecnicoId, nombre, elegido, hoy }: { tecnicoId: number; 
       <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
         {dias.map((d) => (
           <div key={d}>
-            <h2 className="texto-h3 text-texto-fuerte">{formatearDia(d)}</h2>
+            <h2 className="text-base font-medium text-texto-fuerte">{formatearDia(d)}</h2>
             <ol className="mt-3 flex flex-col gap-2">
               {franjasDelDia(visitas, d).map((f) => (
                 <li key={f.inicio}>

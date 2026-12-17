@@ -1,4 +1,7 @@
 import {
+  Inbox,
+  MessageSquareWarning,
+  Truck,
   BarChart3,
   Boxes,
   CalendarDays,
@@ -30,4 +33,7 @@ export const ICONOS_MODULO: Record<IconoModulo, LucideIcon> = {
   almacenes: Boxes,
   "agenda-tecnicos": CalendarRange,
   bi: BarChart3,
+  solicitudes: Inbox,
+  quejas: MessageSquareWarning,
+  pedidos: Truck,
 };

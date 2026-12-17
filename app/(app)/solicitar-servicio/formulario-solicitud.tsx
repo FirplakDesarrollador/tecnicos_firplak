@@ -61,8 +61,10 @@ export type InicialSolicitud = {
   tipo: string;
   canal: string;
   observaciones: string;
-  lugar: Lugar;
+  lugar?: Lugar;
   productos: Elegido[];
+  /** Solicitud de cliente (solicitudes_clientes) que se convierte en este servicio. */
+  solicitudId?: number;
 };
 
 /** Espera a que la persona deje de escribir antes de buscar. */
@@ -152,6 +154,7 @@ export function FormularioSolicitud({
         observaciones,
         adjuntos: adjuntos.map((a) => a.url),
         soportesPago: soportes,
+        solicitudId: inicial?.solicitudId ?? null,
       });
       if (r.ok) {
         setErrores([]);

@@ -49,7 +49,10 @@ export type IconoModulo =
   | "base-datos"
   | "almacenes"
   | "agenda-tecnicos"
-  | "bi";
+  | "bi"
+  | "solicitudes"
+  | "quejas"
+  | "pedidos";
 
 export type Modulo = {
   id: string;
@@ -62,7 +65,16 @@ export type Modulo = {
   roles: readonly Rol[];
   /** En FlutterFlow solo se muestra en pantallas de escritorio. */
   soloEscritorio?: boolean;
+  /**
+   * Fuera del menú. "nunca": se llega por otro camino (Solicitudes, desde el
+   * logo en FlutterFlow). "oculto": en FlutterFlow la tarjeta está detrás de
+   * `if (false)`; aparece solo si `MOSTRAR_MODULOS_OCULTOS` es true.
+   */
+  menu?: "nunca" | "oculto";
 };
+
+/** Cambia a true para mostrar Quejas y Seguimiento pedidos en el menú. */
+export const MOSTRAR_MODULOS_OCULTOS = false;
 
 export const MODULOS: readonly Modulo[] = [
   {
@@ -279,6 +291,47 @@ export const MODULOS: readonly Modulo[] = [
     icono: "bi",
     roles: ["desarrollador", "gerente", "mac", "coordinador_servicio", "coordinador_tecnico"],
   },
+  {
+    id: "solicitudes",
+    titulo: "Solicitudes de clientes",
+    corto: "Solicitudes",
+    descripcion: "Solicitudes que llegan de los clientes para convertirlas en servicios.",
+    ruta: "/solicitudes",
+    icono: "solicitudes",
+    // En FlutterFlow las abre el logo sin condición de rol; aquí, quien puede crear servicios.
+    roles: [
+      "desarrollador",
+      "mac",
+      "ecommerce",
+      "coordinador_servicio",
+      "director_comercial",
+      "comercial",
+      "calidad",
+      "promotor_tecnico_comercial",
+      "coordinador_tecnico",
+    ],
+    menu: "nunca",
+  },
+  {
+    id: "quejas",
+    titulo: "Quejas",
+    corto: "Quejas",
+    descripcion: "Quejas y reclamos radicados con sus productos.",
+    ruta: "/quejas",
+    icono: "quejas",
+    roles: ["desarrollador", "mac", "coordinador_servicio"],
+    menu: "oculto",
+  },
+  {
+    id: "seguimiento-pedidos",
+    titulo: "Seguimiento pedidos",
+    corto: "Pedidos",
+    descripcion: "Órdenes de venta pendientes, entregas y facturación.",
+    ruta: "/seguimiento-pedidos",
+    icono: "pedidos",
+    roles: ["desarrollador", "mac", "auxiliar_pedidos"],
+    menu: "oculto",
+  },
 ];
 
 export function esRolConocido(rol: string | null | undefined): rol is Rol {
@@ -312,11 +365,13 @@ export function puedeAbrirRuta(rol: string | null | undefined, pathname: string)
 }
 
 /** Módulos ya construidos en la app Next.js. Los demás no se muestran aún. */
-export const MODULOS_CONSTRUIDOS: readonly string[] = ["solicitar-servicio", "servicios-abiertos", "servicios-cerrados", "aprobaciones", "mi-agenda", "administracion", "ayuda", "historial", "exhibiciones", "base-datos", "almacenes", "agenda-tecnicos", "bi"];
+export const MODULOS_CONSTRUIDOS: readonly string[] = ["solicitar-servicio", "servicios-abiertos", "servicios-cerrados", "aprobaciones", "mi-agenda", "administracion", "ayuda", "historial", "exhibiciones", "base-datos", "almacenes", "agenda-tecnicos", "bi", "solicitudes"];
 
 /** Módulos del rol que se muestran en el menú (solo los construidos). */
 export function modulosVisibles(rol: string | null | undefined): Modulo[] {
-  return modulosDelRol(rol).filter((m) => MODULOS_CONSTRUIDOS.includes(m.id));
+  return modulosDelRol(rol).filter(
+    (m) => MODULOS_CONSTRUIDOS.includes(m.id) && (!m.menu || (m.menu === "oculto" && MOSTRAR_MODULOS_OCULTOS)),
+  );
 }
 
 /** Destinos de la barra inferior: Inicio y los primeros tres módulos del rol. */

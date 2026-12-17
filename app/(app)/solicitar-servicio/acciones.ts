@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { puedeVerModulo } from "@/lib/permisos";
 import { usuarioDelModulo } from "@/lib/datos/sesion";
 import { aTextoBase, ahoraBogota } from "@/lib/fechas";
 import {
@@ -246,6 +247,8 @@ export type EnvioSolicitud = {
   observaciones: string;
   adjuntos: string[];
   soportesPago: string[];
+  /** Si viene de Solicitudes de clientes: se borra al crear el servicio (como FlutterFlow). */
+  solicitudId?: number | null;
 };
 
 export type ResultadoSolicitud =
@@ -261,6 +264,15 @@ export async function crearSolicitud(envio: EnvioSolicitud): Promise<ResultadoSo
 
   const supabase = await createClient();
   const ecommerce = envio.canal === "canal_propio_ecommerce";
+
+  const solicitudId = envio.solicitudId ?? null;
+  if (solicitudId !== null) {
+    if (!Number.isSafeInteger(solicitudId) || !puedeVerModulo(usuario.rol, "solicitudes"))
+      return { ok: false, errores: [SIN_PERMISO] };
+    const { data: sol, error: e } = await supabase.from("solicitudes_clientes").select("id").eq("id", solicitudId).maybeSingle();
+    if (e) return { ok: false, errores: [ERROR_CONEXION] };
+    if (!sol) return { ok: false, errores: ["La solicitud del cliente ya se convirtió o se borró."] };
+  }
 
   // Lugar y cliente final se releen de la base: no se confía en lo que llega del navegador.
   const [lugarR, clienteR] = await Promise.all([
@@ -411,6 +423,10 @@ export async function crearSolicitud(envio: EnvioSolicitud): Promise<ResultadoSo
         `El servicio ${consecutivo} se creó, pero no se guardaron todas sus observaciones, productos o repuestos. Avisa a coordinación para completarlo.`,
       ],
     };
+  }
+  if (solicitudId !== null) {
+    await supabase.from("solicitudes_clientes").delete().eq("id", solicitudId);
+    revalidatePath("/solicitudes");
   }
   return { ok: true, consecutivo };
 }

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Inbox } from "lucide-react";
 import { listarAgenda, obtenerSesionTecnico } from "@/lib/datos/agenda";
 import { ahoraBogota, formatearDia, inicioDelDia } from "@/lib/fechas";
-import { modulosVisibles } from "@/lib/permisos";
+import { modulosVisibles, puedeVerModulo } from "@/lib/permisos";
 import { obtenerSesion } from "@/lib/datos/sesion";
 import { eventosDelDia } from "@/lib/visitas";
 import { Pico } from "../componentes/pico";
@@ -72,7 +72,9 @@ async function Modulos() {
       </p>
     );
   }
+  const solicitudes = sesion.estado === "ok" && puedeVerModulo(sesion.usuario.rol, "solicitudes");
   return (
+    <>
         <ul className="mt-8 grid gap-4 sm:grid-cols-2">
           {modulos.map((modulo) => {
             const Icono = ICONOS_MODULO[modulo.icono];
@@ -103,5 +105,16 @@ async function Modulos() {
             );
           })}
         </ul>
+        {solicitudes && (
+          // En FlutterFlow esta lista se abre tocando el logo del inicio.
+          <Link
+            href="/solicitudes"
+            className="mt-6 inline-flex h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium text-navy-700 underline-offset-4 hover:underline"
+          >
+            <Inbox size={16} strokeWidth={1.75} aria-hidden="true" />
+            Solicitudes de clientes
+          </Link>
+        )}
+    </>
   );
 }
