@@ -10,7 +10,6 @@ import {
   Paperclip,
   X,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import {
   AREA_TEXTO,
   BOTON_PRIMARIO,
@@ -18,15 +17,12 @@ import {
   ETIQUETA,
   MENSAJE_ERROR,
 } from "@/app/componentes/estilos";
+import { adjuntarArchivoLocal, guardarComentarioLocal, quitarAdjuntoLocal } from "@/lib/offline/acciones-locales";
+import type { ReferenciaArchivo } from "@/lib/offline/tipos";
 import { MINIMO_COMENTARIO, validarComentario } from "@/lib/validaciones";
-import {
-  BUCKET_SERVICIOS,
-  TAMANO_MAXIMO_ARCHIVO,
-  rutaDocumento,
-  tipoDocumento,
-} from "@/lib/visitas";
-import { guardarComentario, type TipoComentario } from "../acciones";
-import { marcaMicros, reducirImagen } from "../../componentes/subida";
+import { TAMANO_MAXIMO_ARCHIVO, tipoDocumento } from "@/lib/visitas";
+import type { TipoComentario } from "../acciones";
+import { reducirImagen } from "../../componentes/subida";
 
 const TEXTOS: Record<TipoComentario, { titulo: string; ayuda: string; boton: string }> = {
   diagnostico_servicio: {
@@ -41,7 +37,7 @@ const TEXTOS: Record<TipoComentario, { titulo: string; ayuda: string; boton: str
   },
 };
 
-type Adjunto = { url: string; nombre: string };
+type Adjunto = ReferenciaArchivo;
 
 export function FormularioComentario({
   visitaId,
@@ -70,35 +66,26 @@ export function FormularioComentario({
     if (!archivos?.length || !consecutivo) return;
     setError(null);
     setSubiendo(true);
-    const supabase = createClient();
     const nuevos: Adjunto[] = [];
     try {
       const lista = Array.from(archivos);
-      for (const [i, archivo] of lista.entries()) {
+      for (const archivo of lista) {
         const cuerpo = clase === "imagen" ? await reducirImagen(archivo) : archivo;
         if (cuerpo.size > TAMANO_MAXIMO_ARCHIVO) {
           throw new Error(`"${archivo.name}" pesa más de 50 MB. Graba un video más corto (unos 30 segundos).`);
         }
         const nombre = clase === "imagen" ? archivo.name.replace(/\.[^.]+$/, "") + ".jpg" : archivo.name;
-        const ruta = rutaDocumento(consecutivo, nombre, {
-          esVideo: clase === "video",
-          indice: lista.length > 1 ? i : undefined,
-          marcaMicros: marcaMicros(),
+        const guardado = await adjuntarArchivoLocal({
+          nombre,
+          tipo: clase === "imagen" ? "image/jpeg" : archivo.type || "application/octet-stream",
+          clase,
+          blob: cuerpo,
         });
-        const { error: errorSubida } = await supabase.storage
-          .from(BUCKET_SERVICIOS)
-          .upload(ruta, cuerpo, {
-            contentType: clase === "imagen" ? "image/jpeg" : archivo.type || undefined,
-            upsert: false,
-          });
-        if (errorSubida) throw new Error(`No se pudo subir "${archivo.name}". Revisa tu conexión.`);
-        const { data } = supabase.storage.from(BUCKET_SERVICIOS).getPublicUrl(ruta);
-        nuevos.push({ url: data.publicUrl, nombre: archivo.name });
+        nuevos.push(guardado);
       }
     } catch (e) {
       setError(e instanceof Error && e.message !== "imagen" ? e.message : "No se pudo leer el archivo.");
     } finally {
-      // Los que alcanzaron a subir quedan en la lista.
       if (nuevos.length) setAdjuntos((previos) => [...previos, ...nuevos]);
       setSubiendo(false);
     }
@@ -111,12 +98,7 @@ export function FormularioComentario({
     if (problema) return;
     iniciar(async () => {
       setError(null);
-      const r = await guardarComentario({
-        visitaId,
-        tipo,
-        contenido,
-        documentos: adjuntos.map((a) => a.url),
-      });
+      const r = await guardarComentarioLocal({ visitaId, tipo, contenido, archivos: adjuntos });
       if (!r.ok) {
         setError(r.error);
         return;
@@ -177,26 +159,32 @@ export function FormularioComentario({
         <input ref={fotos} type="file" accept="image/*" multiple hidden onChange={(e) => { void subir(e.target.files, "imagen"); e.target.value = ""; }} />
         <input ref={video} type="file" accept="video/*" hidden onChange={(e) => { void subir(e.target.files, "video"); e.target.value = ""; }} />
         <input ref={pdf} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { void subir(e.target.files, "pdf"); e.target.value = ""; }} />
-        <p className="text-xs text-texto-suave">Los videos pueden pesar hasta 50 MB. Prefiere videos cortos, de unos 30 segundos.</p>
+        <p className="text-xs text-texto-suave">
+          Los videos pueden pesar hasta 50 MB. Prefiere videos cortos, de unos 30 segundos. Sin internet quedan
+          guardados en este dispositivo y se suben al volver la señal.
+        </p>
 
         {subiendo && (
           <p aria-live="polite" className="flex items-center gap-2 text-sm text-texto">
             <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-            Subiendo archivos…
+            Guardando archivos en el dispositivo…
           </p>
         )}
         {adjuntos.length > 0 && (
           <ul className="flex flex-col gap-2">
             {adjuntos.map((a) => {
-              const t = tipoDocumento(a.url);
+              const t = tipoDocumento(a.nombre);
               const Icono = t === "imagen" ? ImageIcon : t === "video" ? Film : t === "pdf" ? FileText : Paperclip;
               return (
-                <li key={a.url} className="flex items-center gap-2 rounded-sm border border-borde bg-superficie-suave pl-3">
+                <li key={a.id} className="flex items-center gap-2 rounded-sm border border-borde bg-superficie-suave pl-3">
                   <Icono size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-sage-700" />
                   <span className="min-w-0 flex-1 truncate text-sm text-texto">{a.nombre}</span>
                   <button
                     type="button"
-                    onClick={() => setAdjuntos((l) => l.filter((x) => x.url !== a.url))}
+                    onClick={() => {
+                      setAdjuntos((l) => l.filter((x) => x.id !== a.id));
+                      void quitarAdjuntoLocal(a.id);
+                    }}
                     className="flex h-11 w-11 items-center justify-center rounded-sm text-texto-suave hover:text-danger"
                     aria-label={`Quitar ${a.nombre}`}
                     disabled={pendiente}

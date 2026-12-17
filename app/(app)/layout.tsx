@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { LogOut } from "lucide-react";
-import { cerrarSesion } from "../acciones";
 import { Logo } from "../componentes/logo";
 import { obtenerSesion } from "@/lib/datos/sesion";
 import { destinosInferiores, modulosVisibles, type Modulo } from "@/lib/permisos";
+import { BotonCerrarSesion, ProveedorOffline } from "./componentes/proveedor-offline";
 import {
   type Destino,
   NavegacionInferior,
@@ -38,9 +37,11 @@ export default function LayoutAplicacion({ children }: LayoutProps<"/">) {
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
-        {children}
-      </div>
+      <ProveedorOffline>
+        <div className="flex flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+          {children}
+        </div>
+      </ProveedorOffline>
 
       <Suspense fallback={<NavegacionInferiorEstatica />}>
         <MenuInferior />
@@ -87,16 +88,7 @@ async function SesionActual() {
           {nombre}
         </p>
       )}
-      <form action={cerrarSesion}>
-        <button
-          type="submit"
-          aria-label="Cerrar sesión"
-          className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-sm border border-sobre-marca/35 px-3 text-sm font-medium text-sobre-marca transition-colors duration-[120ms] hover:bg-white/10"
-        >
-          <LogOut size={18} strokeWidth={1.75} aria-hidden="true" />
-          <span className="hidden sm:inline">Cerrar sesión</span>
-        </button>
-      </form>
+      <BotonCerrarSesion />
     </div>
   );
 }

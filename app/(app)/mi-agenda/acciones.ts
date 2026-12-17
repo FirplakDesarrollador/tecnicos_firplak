@@ -17,12 +17,8 @@ import {
   type Tecnico,
 } from "@/lib/datos/agenda";
 import {
-  aMarca,
   aTextoBase,
   ahoraBogota,
-  formatearFecha,
-  formatearHora,
-  leerFechaISO,
 } from "@/lib/fechas";
 import { puedeEliminarEventos, puedeGestionarVisitas } from "@/lib/tecnico/roles";
 import {
@@ -30,28 +26,36 @@ import {
   validarComentario,
   validarCorreo,
   validarFirma,
-  validarNombreEvento,
   validarNombreRecibe,
   validarTelefono,
 } from "@/lib/validaciones";
 import {
-  DIAS_SEMANA,
-  HORAS_EVENTO,
-  MINUTOS_EVENTO,
   conflictosEvento,
+  describirCruce,
   esGarantia,
+  interpretarEvento,
   otraVisitaEnCurso,
   pasoVisita,
   urlDocumentoValida,
+  vacio,
   type Visita,
 } from "@/lib/visitas";
 
 export type ResultadoAccion =
-  | { ok: true; mensaje: string; calidad?: boolean }
-  | { ok: false; error: string; cruces?: string[] };
+  | { ok: true; mensaje: string; calidad?: boolean; id?: number }
+  | { ok: false; error: string; cruces?: string[]; transitorio?: boolean };
 
 const ERROR_CONEXION =
   "No pudimos guardar el cambio. Revisa tu conexión e intenta de nuevo.";
+
+function falloRed(): ResultadoAccion {
+  return { ok: false, error: ERROR_CONEXION, transitorio: true };
+}
+
+function responderTecnico(tecnico: Tecnico | string): ResultadoAccion | null {
+  if (typeof tecnico !== "string") return null;
+  return { ok: false, error: tecnico, transitorio: tecnico === ERROR_CONEXION };
+}
 
 function refrescar() {
   revalidatePath("/", "layout");
@@ -92,10 +96,13 @@ async function visitaDelTecnico(
 
 export async function iniciarVisita(visitaId: number): Promise<ResultadoAccion> {
   const tecnico = await tecnicoQueGestiona();
-  if (typeof tecnico === "string") return { ok: false, error: tecnico };
+  if (typeof tecnico === "string") return responderTecnico(tecnico) ?? falloRed();
   const cargada = await visitaDelTecnico(visitaId, tecnico);
-  if (typeof cargada === "string") return { ok: false, error: cargada };
+  if (typeof cargada === "string") return { ok: false, error: cargada, transitorio: cargada === ERROR_CONEXION };
   if (cargada.paso !== "iniciar") {
+    if (cargada.visita.ocurriendo && !vacio(cargada.visita.fecha_hora_inicio_real)) {
+      return { ok: true, mensaje: "Iniciaste el servicio." };
+    }
     return { ok: false, error: "Esta visita no se puede iniciar ahora." };
   }
 
@@ -111,7 +118,7 @@ export async function iniciarVisita(visitaId: number): Promise<ResultadoAccion> 
     .eq("id", visitaId)
     .eq("tecnico_id", tecnico.id)
     .select("id");
-  if (error || !data?.length) return { ok: false, error: ERROR_CONEXION };
+  if (error || !data?.length) return falloRed();
 
   refrescar();
   return { ok: true, mensaje: "Iniciaste el servicio." };
@@ -128,7 +135,7 @@ export async function guardarComentario(entrada: {
   documentos: string[];
 }): Promise<ResultadoAccion> {
   const tecnico = await tecnicoQueGestiona();
-  if (typeof tecnico === "string") return { ok: false, error: tecnico };
+  if (typeof tecnico === "string") return responderTecnico(tecnico) ?? falloRed();
 
   if (
     entrada.tipo !== "diagnostico_servicio" &&
@@ -140,7 +147,7 @@ export async function guardarComentario(entrada: {
   if (errorTexto) return { ok: false, error: errorTexto };
 
   const cargada = await visitaDelTecnico(entrada.visitaId, tecnico);
-  if (typeof cargada === "string") return { ok: false, error: cargada };
+  if (typeof cargada === "string") return { ok: false, error: cargada, transitorio: cargada === ERROR_CONEXION };
   const { visita, paso } = cargada;
   const pasoEsperado = entrada.tipo === "diagnostico_servicio" ? "diagnostico" : "trabajo";
   if (paso !== pasoEsperado || visita.servicio_id === null) {
@@ -162,12 +169,29 @@ export async function guardarComentario(entrada: {
   // La vista une un solo comentario de cada tipo por visita: no se duplica.
   const { data: existente, error: errorExistente } = await supabase
     .from("Comentarios")
-    .select("id")
+    .select("id, contenido, documentos")
     .eq("visita_id", visita.id)
     .eq("tipo", entrada.tipo)
     .limit(1);
-  if (errorExistente) return { ok: false, error: ERROR_CONEXION };
+  if (errorExistente) return falloRed();
   if (existente?.length) {
+    const previo = existente[0] as { contenido: string | null; documentos: string[] | null };
+    const docs = Array.isArray(previo.documentos) ? previo.documentos : [];
+    const mismos =
+      (previo.contenido ?? "").trim() === entrada.contenido.trim() &&
+      docs.length === documentos.length &&
+      docs.every((url, i) => url === documentos[i]);
+    if (mismos) {
+      refrescar();
+      if (entrada.tipo === "diagnostico_servicio") {
+        return {
+          ok: true,
+          mensaje: "Guardaste el diagnóstico.",
+          calidad: esGarantia(visita.tipo_de_servicio),
+        };
+      }
+      return { ok: true, mensaje: "Guardaste el trabajo realizado." };
+    }
     return { ok: false, error: "Este paso ya se registró." };
   }
 
@@ -183,7 +207,7 @@ export async function guardarComentario(entrada: {
       created_at: aTextoBase(ahoraBogota()),
     })
     .select("id");
-  if (error || !data?.length) return { ok: false, error: ERROR_CONEXION };
+  if (error || !data?.length) return falloRed();
 
   refrescar();
   if (entrada.tipo === "diagnostico_servicio") {
@@ -219,7 +243,7 @@ export async function agregarDefecto(
   defectoId: number,
 ): Promise<ResultadoAccion> {
   const contexto = await visitaDeGarantiaEnCurso(visitaId);
-  if (typeof contexto === "string") return { ok: false, error: contexto };
+  if (typeof contexto === "string") return { ok: false, error: contexto, transitorio: contexto === ERROR_CONEXION };
   const { tecnico, visita } = contexto;
   if (!Number.isSafeInteger(defectoId) || defectoId <= 0) {
     return { ok: false, error: "Elige un defecto." };
@@ -236,9 +260,9 @@ export async function agregarDefecto(
       .eq("defecto_id", defectoId)
       .limit(1),
   ]);
-  if (errorRepetido) return { ok: false, error: ERROR_CONEXION };
+  if (errorRepetido) return falloRed();
   if (!defecto) return { ok: false, error: "El defecto no existe." };
-  if (repetido?.length) return { ok: false, error: "Ese defecto ya está registrado." };
+  if (repetido?.length) return { ok: true, mensaje: "Agregaste el defecto." };
 
   const { error } = await supabase.from("Servicios_Defectos").insert({
     servicio_id: visita.servicio_id,
@@ -246,7 +270,7 @@ export async function agregarDefecto(
     defecto_id: defectoId,
     visita_id: visita.id,
   });
-  if (error) return { ok: false, error: "No se pudo guardar el defecto." };
+  if (error) return { ok: false, error: "No se pudo guardar el defecto.", transitorio: true };
 
   refrescar();
   return { ok: true, mensaje: "Agregaste el defecto." };
@@ -257,7 +281,7 @@ export async function quitarDefecto(
   defectoId: number,
 ): Promise<ResultadoAccion> {
   const contexto = await visitaDeGarantiaEnCurso(visitaId);
-  if (typeof contexto === "string") return { ok: false, error: contexto };
+  if (typeof contexto === "string") return { ok: false, error: contexto, transitorio: contexto === ERROR_CONEXION };
   const { visita } = contexto;
 
   const supabase = await createClient();
@@ -267,7 +291,7 @@ export async function quitarDefecto(
     .eq("defecto_id", defectoId)
     .eq("servicio_id", visita.servicio_id!)
     .eq("visita_id", visita.id);
-  if (error) return { ok: false, error: ERROR_CONEXION };
+  if (error) return falloRed();
 
   refrescar();
   return { ok: true, mensaje: "Quitaste el defecto." };
@@ -285,7 +309,7 @@ export async function finalizarVisita(entrada: {
   firmaBase64: string;
 }): Promise<ResultadoAccion> {
   const tecnico = await tecnicoQueGestiona();
-  if (typeof tecnico === "string") return { ok: false, error: tecnico };
+  if (typeof tecnico === "string") return responderTecnico(tecnico) ?? falloRed();
 
   if (typeof entrada.entregaParcial !== "boolean") {
     return {
@@ -302,9 +326,12 @@ export async function finalizarVisita(entrada: {
   if (errorDatos) return { ok: false, error: errorDatos };
 
   const cargada = await visitaDelTecnico(entrada.visitaId, tecnico);
-  if (typeof cargada === "string") return { ok: false, error: cargada };
+  if (typeof cargada === "string") return { ok: false, error: cargada, transitorio: cargada === ERROR_CONEXION };
   const { visita, paso } = cargada;
   if (paso !== "finalizar" || visita.servicio_id === null) {
+    if (!visita.estado && !visita.ocurriendo && !vacio(visita.fecha_hora_fin_real)) {
+      return { ok: true, mensaje: "Finalizaste la visita." };
+    }
     return { ok: false, error: "La visita todavía no se puede finalizar." };
   }
 
@@ -316,7 +343,7 @@ export async function finalizarVisita(entrada: {
     .select("id")
     .eq("visita_id", visita.id)
     .limit(1);
-  if (errorPrevia) return { ok: false, error: ERROR_CONEXION };
+  if (errorPrevia) return falloRed();
 
   if (!firmaPrevia?.length) {
     const { error: errorFirma } = await supabase.from("firmas_digitales").insert({
@@ -328,7 +355,7 @@ export async function finalizarVisita(entrada: {
       servicio: visita.servicio_id,
       visita_id: visita.id,
     });
-    if (errorFirma) return { ok: false, error: "No se pudo guardar la firma." };
+    if (errorFirma) return { ok: false, error: "No se pudo guardar la firma.", transitorio: true };
   }
 
   const { data, error } = await supabase
@@ -345,7 +372,11 @@ export async function finalizarVisita(entrada: {
     .eq("tecnico_id", tecnico.id)
     .select("id");
   if (error || !data?.length) {
-    return { ok: false, error: "Ocurrió un error al cerrar la visita. Intenta de nuevo." };
+    return {
+      ok: false,
+      error: "Ocurrió un error al cerrar la visita. Intenta de nuevo.",
+      transitorio: true,
+    };
   }
 
   refrescar();
@@ -366,59 +397,22 @@ export async function crearEvento(entrada: {
   dias: string[];
 }): Promise<ResultadoAccion> {
   const sesion = await obtenerSesionTecnico();
+  if (sesion.estado === "error") return falloRed();
   if (sesion.estado !== "ok") return { ok: false, error: "No tienes acceso a la agenda." };
   const tecnico = sesion.tecnico;
 
-  const errorNombre = validarNombreEvento(entrada.nombre ?? "");
-  if (errorNombre) return { ok: false, error: errorNombre };
-
-  const fecha1 = leerFechaISO(entrada.fechaInicio);
-  if (fecha1 === null) return { ok: false, error: "Elige la fecha de inicio del evento." };
-  const horaValida = (h: number) => (HORAS_EVENTO as number[]).includes(h);
-  const minutoValido = (m: number) => (MINUTOS_EVENTO as readonly number[]).includes(m);
-  if (
-    !horaValida(entrada.horaInicio) ||
-    !horaValida(entrada.horaFin) ||
-    !minutoValido(entrada.minutoInicio) ||
-    !minutoValido(entrada.minutoFin)
-  ) {
-    return { ok: false, error: "Elige horas entre las 5:00 y las 21:30." };
-  }
-  const minutosDia = (h: number, m: number) => h * 60 + m;
-  if (
-    minutosDia(entrada.horaFin, entrada.minutoFin) <=
-    minutosDia(entrada.horaInicio, entrada.minutoInicio)
-  ) {
-    return { ok: false, error: "La hora de fin debe ser posterior a la de inicio." };
-  }
-
-  const diasValidos: string[] = DIAS_SEMANA.map((d) => d.valor);
-  const dias = entrada.recurrente
-    ? Array.from(new Set((entrada.dias ?? []).filter((d) => diasValidos.includes(d)))).sort()
-    : [];
-  let fecha2 = fecha1;
-  if (entrada.recurrente) {
-    if (dias.length === 0) {
-      return {
-        ok: false,
-        error: "Para un evento recurrente, elige los días de la semana en que se repite.",
-      };
-    }
-    const leida = leerFechaISO(entrada.fechaFin);
-    if (leida === null || leida <= fecha1) {
-      return { ok: false, error: "La fecha final debe ser posterior a la fecha de inicio." };
-    }
-    fecha2 = leida;
-  }
-
-  const hora = (dia: number, h: number, m: number) => dia + (h * 60 + m) * 60_000;
-  const inicio = hora(fecha1, entrada.horaInicio, entrada.minutoInicio);
-  const fin = hora(fecha2, entrada.horaFin, entrada.minutoFin);
+  const interpretado = interpretarEvento(entrada);
+  if (!interpretado.ok) return interpretado;
 
   const abiertas = await listarVisitasAbiertas(tecnico.id);
-  if (abiertas.error !== null) return { ok: false, error: ERROR_CONEXION };
+  if (abiertas.error !== null) return falloRed();
   const cruces = conflictosEvento(
-    { recurrente: entrada.recurrente, inicio, fin, dias },
+    {
+      recurrente: interpretado.recurrente,
+      inicio: interpretado.inicio,
+      fin: interpretado.fin,
+      dias: interpretado.dias,
+    },
     abiertas.datos,
   );
   if (cruces.length > 0) {
@@ -430,40 +424,75 @@ export async function crearEvento(entrada: {
   }
 
   const supabase = await createClient();
+  const inicioTexto = aTextoBase(interpretado.inicio);
+  const finTexto = aTextoBase(interpretado.fin);
+  const { data: ya, error: errorYa } = await supabase
+    .from("Visitas")
+    .select("id")
+    .eq("tecnico_id", tecnico.id)
+    .eq("personal", true)
+    .eq("estado", true)
+    .eq("nombre", interpretado.nombre)
+    .eq("fecha_hora_inicio", inicioTexto)
+    .eq("fecha_hora_fin", finTexto)
+    .limit(1);
+  if (errorYa) return falloRed();
+  if (ya?.length) {
+    return {
+      ok: true,
+      mensaje: "Creaste el evento y se bloqueó ese espacio en tu agenda.",
+      id: Number(ya[0].id),
+    };
+  }
+
   const { data, error } = await supabase
     .from("Visitas")
     .insert({
       tecnico_id: tecnico.id,
       estado: true,
-      recurrente: entrada.recurrente,
-      ...(entrada.recurrente ? { dia_recurrente: dias } : {}),
-      nombre: entrada.nombre.trim(),
+      recurrente: interpretado.recurrente,
+      ...(interpretado.recurrente ? { dia_recurrente: interpretado.dias } : {}),
+      nombre: interpretado.nombre,
       reagendado: false,
       personal: true,
-      fecha_hora_inicio: aTextoBase(inicio),
-      fecha_hora_fin: aTextoBase(fin),
+      fecha_hora_inicio: inicioTexto,
+      fecha_hora_fin: finTexto,
       ocurriendo: false,
       modified_by: tecnico.id,
     })
     .select("id");
   if (error || !data?.length) {
-    return { ok: false, error: "No se pudo crear el evento en la base de datos." };
+    return { ok: false, error: "No se pudo crear el evento en la base de datos.", transitorio: true };
   }
 
   refrescar();
-  return { ok: true, mensaje: "Creaste el evento y se bloqueó ese espacio en tu agenda." };
+  return {
+    ok: true,
+    mensaje: "Creaste el evento y se bloqueó ese espacio en tu agenda.",
+    id: Number(data[0].id),
+  };
 }
 
 export async function eliminarEvento(visitaId: number): Promise<ResultadoAccion> {
   const sesion = await obtenerSesionTecnico();
+  if (sesion.estado === "error") return falloRed();
   if (sesion.estado !== "ok" || !puedeEliminarEventos(sesion.tecnico.rol)) {
     return { ok: false, error: "Tu rol no permite eliminar eventos." };
   }
   const tecnico = sesion.tecnico;
   const resultado = await obtenerVisita(visitaId, tecnico.id);
-  if (resultado.error !== null) return { ok: false, error: ERROR_CONEXION };
+  if (resultado.error !== null) return falloRed();
   if (!resultado.datos?.personal) {
-    return { ok: false, error: "Solo puedes eliminar tus eventos personales." };
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("Visitas")
+      .select("id, personal")
+      .eq("id", visitaId)
+      .eq("tecnico_id", tecnico.id)
+      .maybeSingle();
+    if (error) return falloRed();
+    if (!data) return { ok: true, mensaje: "Eliminaste el evento de tu agenda." };
+    if (!data.personal) return { ok: false, error: "Solo puedes eliminar tus eventos personales." };
   }
 
   const supabase = await createClient();
@@ -474,23 +503,9 @@ export async function eliminarEvento(visitaId: number): Promise<ResultadoAccion>
     .eq("tecnico_id", tecnico.id)
     .eq("personal", true)
     .select("id");
-  if (error || !data?.length) return { ok: false, error: "No se pudo eliminar el evento." };
+  if (error) return { ok: false, error: "No se pudo eliminar el evento.", transitorio: true };
+  if (!data?.length) return { ok: true, mensaje: "Eliminaste el evento de tu agenda." };
 
   refrescar();
   return { ok: true, mensaje: "Eliminaste el evento de tu agenda." };
-}
-
-function describirCruce(v: Visita): string {
-  const inicio = aMarca(v.fecha_hora_inicio);
-  const fin = aMarca(v.fecha_hora_fin);
-  const horas =
-    inicio !== null && fin !== null ? `${formatearHora(inicio)} a ${formatearHora(fin)}` : "sin hora";
-  const fechas =
-    inicio === null
-      ? ""
-      : v.recurrente && fin !== null
-        ? `del ${formatearFecha(inicio)} al ${formatearFecha(fin)}`
-        : formatearFecha(inicio);
-  const nombre = v.personal ? v.nombre : `Visita de servicio${v.nombre ? ` (${v.nombre})` : ""}`;
-  return `${nombre}: ${fechas}, ${horas}`;
 }

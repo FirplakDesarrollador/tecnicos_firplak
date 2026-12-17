@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowLeft, Clock } from "lucide-react";
 import {
   listarAgenda,
   listarDefectos,
@@ -10,19 +8,10 @@ import {
   exigirSesionTecnico,
   obtenerVisita,
 } from "@/lib/datos/agenda";
-import { aFechaISO, aMarca, ahoraBogota } from "@/lib/fechas";
-import { puedeGestionarVisitas } from "@/lib/tecnico/roles";
-import { esGarantia, otraVisitaEnCurso, pasoVisita } from "@/lib/visitas";
-import {
-  CabeceraVisita,
-  InformacionVisita,
-  textoNoDisponible,
-} from "../../componentes/detalle-visita";
-import { AvisoError, CargandoTarjetas, SinAcceso } from "../../componentes/estados";
-import { FlujoCierre } from "./flujo-cierre";
-import { FormularioComentario } from "./formulario-comentario";
-import { IniciarVisita } from "./iniciar-visita";
-import { SeccionCalidad } from "./seccion-calidad";
+import { ahoraBogota } from "@/lib/fechas";
+import { esGarantia } from "@/lib/visitas";
+import { CargandoTarjetas, SinAcceso } from "../../componentes/estados";
+import { DetalleEnVivo } from "./detalle-en-vivo";
 
 export const metadata: Metadata = { title: "Visita | Técnicos Firplak" };
 
@@ -47,148 +36,40 @@ async function DetalleAgenda({ params }: { params: PageProps<"/mi-agenda/[id]">[
   const { id } = await params;
   const sesion = await exigirSesionTecnico();
   if (sesion.estado !== "ok") {
-    return (
-      <>
-        <Volver href="/mi-agenda" />
-        <SinAcceso sesion={sesion} />
-      </>
-    );
+    return <SinAcceso sesion={sesion} />;
   }
   const tecnico = sesion.tecnico;
   const visitaId = Number(id);
+  const idValido = Number.isSafeInteger(visitaId) && visitaId > 0;
 
   const [unaVisita, agenda] = await Promise.all([
-    Number.isSafeInteger(visitaId) && visitaId > 0
-      ? obtenerVisita(visitaId, tecnico.id)
-      : Promise.resolve({ datos: null, error: null } as const),
+    idValido ? obtenerVisita(visitaId, tecnico.id) : Promise.resolve({ datos: null, error: null } as const),
     listarAgenda(tecnico.id),
   ]);
 
-  if (unaVisita.error !== null || agenda.error !== null) {
-    return (
-      <>
-        <Volver href="/mi-agenda" />
-        <AvisoError titulo="No pudimos cargar la visita" detalle="Revisa tu conexión y vuelve a abrir la página." />
-      </>
-    );
-  }
-  const visita = unaVisita.datos;
-  if (!visita || visita.personal) {
-    return (
-      <>
-        <Volver href="/mi-agenda" />
-        <AvisoError
-          titulo="No encontramos esta visita"
-          detalle="No existe o no está asignada a ti. Vuelve a tu agenda para ver tus visitas."
-        />
-      </>
-    );
-  }
-
-  const otraEnCurso = otraVisitaEnCurso(agenda.datos, visita.id);
-  const paso = pasoVisita(visita, { ahora: ahoraBogota(), otraEnCurso });
-  const gestiona = puedeGestionarVisitas(tecnico.rol);
-  const garantia = esGarantia(visita.tipo_de_servicio) && visita.servicio_id !== null;
-
+  const errorCarga = unaVisita.error !== null || agenda.error !== null;
+  const visita = errorCarga ? null : unaVisita.datos;
+  const garantia = !!visita && esGarantia(visita.tipo_de_servicio) && visita.servicio_id !== null && !visita.personal;
   const [catalogo, defectosVisita, firma] = await Promise.all([
     garantia ? listarDefectos() : Promise.resolve(null),
-    garantia ? listarDefectosVisita(visita.servicio_id!, visita.id) : Promise.resolve(null),
-    paso === "terminado" ? obtenerFirma(visita.id, tecnico.id) : Promise.resolve(null),
+    garantia ? listarDefectosVisita(visita!.servicio_id!, visita!.id) : Promise.resolve(null),
+    visita && !visita.personal && !visita.estado ? obtenerFirma(visita.id, tecnico.id) : Promise.resolve(null),
   ]);
-  const seleccionados = defectosVisita?.datos ?? [];
-  const nombresDefectos = seleccionados.map((d) => {
-    const def = catalogo?.datos?.find((x) => x.id === d);
-    return { id: d, texto: def ? `${def.planta ?? "Sin planta"}: ${def.defecto ?? ""}` : `Defecto ${d}` };
-  });
-  const editaCalidad =
-    gestiona && garantia && visita.ocurriendo && (paso === "trabajo" || paso === "finalizar");
 
-  const inicio = aMarca(visita.fecha_hora_inicio);
-  const volver = inicio !== null ? `/mi-agenda?dia=${aFechaISO(inicio)}` : "/mi-agenda";
+  const ahora = ahoraBogota();
 
   return (
-    <>
-      <Volver href={volver} />
-      <CabeceraVisita visita={visita} paso={paso} />
-
-      {gestiona && (
-        <div className="mt-6 flex flex-col gap-4">
-          {paso === "iniciar" && (
-            <PanelPaso titulo="Siguiente paso: iniciar">
-              <IniciarVisita visitaId={visita.id} />
-            </PanelPaso>
-          )}
-          {paso === "no_disponible" && (
-            <PanelPaso titulo="Aún no puedes iniciar">
-              <p className="flex items-start gap-2 text-sm leading-relaxed text-texto">
-                <Clock size={18} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0 text-sage-700" />
-                {textoNoDisponible(visita, otraEnCurso)}
-              </p>
-            </PanelPaso>
-          )}
-          {paso === "diagnostico" && (
-            <PanelPaso titulo="Siguiente paso: diagnóstico">
-              <FormularioComentario
-                visitaId={visita.id}
-                tipo="diagnostico_servicio"
-                consecutivo={visita.consecutivo}
-              />
-            </PanelPaso>
-          )}
-          {editaCalidad && catalogo?.datos && defectosVisita?.datos && (
-            <PanelPaso titulo="Conceptos de calidad">
-              <SeccionCalidad visitaId={visita.id} catalogo={catalogo.datos} seleccionados={seleccionados} />
-            </PanelPaso>
-          )}
-          {editaCalidad && (catalogo?.error || defectosVisita?.error) && (
-            <AvisoError titulo="No pudimos cargar los defectos de calidad" detalle="Revisa tu conexión y vuelve a abrir la página." />
-          )}
-          {paso === "trabajo" && (
-            <PanelPaso titulo="Siguiente paso: trabajo realizado">
-              <FormularioComentario
-                visitaId={visita.id}
-                tipo="trabajo_realizado_servicio"
-                consecutivo={visita.consecutivo}
-              />
-            </PanelPaso>
-          )}
-          {paso === "finalizar" && (
-            <PanelPaso titulo="Siguiente paso: finalizar la visita">
-              <FlujoCierre visitaId={visita.id} />
-            </PanelPaso>
-          )}
-        </div>
-      )}
-
-      <div className="mt-6">
-        <InformacionVisita
-          visita={visita}
-          firmaBase64={firma}
-          defectos={editaCalidad ? undefined : nombresDefectos}
-        />
-      </div>
-    </>
+    <DetalleEnVivo
+      tecnico={tecnico}
+      visitaId={idValido ? visitaId : 0}
+      visitaInicial={visita && !visita.personal ? visita : null}
+      agendaInicial={agenda.datos ?? []}
+      catalogoInicial={catalogo?.datos ?? null}
+      defectosIniciales={defectosVisita?.datos ?? []}
+      firmaInicial={firma}
+      ahoraInicial={ahora}
+      cargadoEn={errorCarga ? null : ahora}
+      errorCarga={errorCarga}
+    />
   );
 }
-
-function PanelPaso({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-md border border-navy-700/25 bg-superficie p-4 shadow-sm sm:p-5">
-      <h2 className="mb-4 text-base font-medium text-texto-fuerte">{titulo}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Volver({ href }: { href: string }) {
-  return (
-    <Link
-      href={href}
-      className="-ml-2 mb-3 inline-flex h-11 items-center gap-1.5 rounded-sm px-2 text-sm font-medium text-texto hover:bg-navy-50"
-    >
-      <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
-      Mi agenda
-    </Link>
-  );
-}
-

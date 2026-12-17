@@ -22,8 +22,9 @@ export default function SinConexion() {
         <WifiOff size={24} strokeWidth={1.75} aria-hidden="true" className="text-sage-700" />
         <h1 className="texto-h1 mt-4 text-texto">No hay conexión</h1>
         <p className="mt-3 text-base leading-relaxed text-texto-suave">
-          Técnicos Firplak necesita internet para mostrar tu información.
-          Revisa los datos móviles o el wifi e intenta de nuevo.
+          Técnicos Firplak guarda en este dispositivo lo que ya habías abierto, para que puedas
+          seguir la visita sin señal. Si es la primera vez que entras, necesitas internet para
+          iniciar sesión.
         </p>
         {/* Recarga completa a propósito: así el navegador vuelve a pedir la
             página a la red en vez de navegar del lado del cliente. */}

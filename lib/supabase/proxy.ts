@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseEnv } from "./env";
 import { rutaSegura } from "../redireccion";
+import { COOKIE_USUARIO_LOCAL } from "../offline/politica-cache";
 
 const RUTA_LOGIN = "/login";
 // Rutas que se ven sin sesión. Con sesión, solo /login redirige al inicio.
@@ -46,15 +47,20 @@ export async function actualizarSesion(request: NextRequest) {
     destino.pathname = RUTA_LOGIN;
     destino.search = "";
     destino.searchParams.set("next", `${pathname}${search}`);
-    return redirigirConCookies(destino, response);
+    const redireccion = redirigirConCookies(destino, response);
+    borrarUsuarioLocal(redireccion);
+    return redireccion;
   }
 
   if (conSesion && pathname === RUTA_LOGIN) {
     const siguiente = rutaSegura(request.nextUrl.searchParams.get("next"));
     const destino = new URL(siguiente, request.url);
-    return redirigirConCookies(destino, response);
+    const redireccion = redirigirConCookies(destino, response);
+    fijarUsuarioLocal(redireccion, data?.claims?.sub, request);
+    return redireccion;
   }
 
+  if (conSesion) fijarUsuarioLocal(response, data?.claims?.sub, request);
   return response;
 }
 
@@ -67,4 +73,20 @@ function redirigirConCookies(destino: URL, base: NextResponse) {
     }
   });
   return redireccion;
+}
+
+/** Identifica la copia local de esta persona. No es la sesión: esa sigue en las cookies de Supabase. */
+function fijarUsuarioLocal(respuesta: NextResponse, sub: unknown, request: NextRequest) {
+  if (typeof sub !== "string" || !/^[\w-]+$/.test(sub)) return;
+  respuesta.cookies.set(COOKIE_USUARIO_LOCAL, sub, {
+    path: "/",
+    sameSite: "lax",
+    secure: request.nextUrl.protocol === "https:",
+    httpOnly: false,
+    maxAge: 60 * 60 * 24 * 30,
+  });
+}
+
+function borrarUsuarioLocal(respuesta: NextResponse) {
+  respuesta.cookies.set(COOKIE_USUARIO_LOCAL, "", { path: "/", maxAge: 0 });
 }

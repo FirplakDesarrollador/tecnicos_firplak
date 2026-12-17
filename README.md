@@ -54,6 +54,9 @@ El modo oscuro queda fuera de alcance, como indica la sección 15 del manual.
 
 - El manifest está en `app/manifest.ts` (se sirve en `/manifest.webmanifest`).
 - El favicon (`app/icon.svg` y `app/favicon.ico`) y los íconos de `public/icons/` (monograma Λ sobre navy) se generan con `node scripts/generar-iconos.mjs`.
-- El service worker (`public/sw.js`) se registra solo en producción. No guarda páginas ni respuestas con sesión ni peticiones a Supabase: solo los archivos estáticos de `/_next/static`, los íconos y la página `/sin-conexion`, que se muestra cuando no hay internet.
+- El service worker (`public/sw.js`) se registra solo en producción. Guarda los archivos estáticos y, para quien ya inició sesión, las páginas de la agenda y el historial de **esa** persona. Sin red abre esa copia. Si en el dispositivo no hay sesión guardada, muestra `/sin-conexion`. No guarda la página de login ni las respuestas de Supabase.
+- La agenda, el detalle de la visita y los archivos (fotos, video, PDF y firma) se guardan en IndexedDB. Sin internet el técnico sigue el flujo de la visita; al volver la señal, o con **Sincronizar ahora**, la cola se sube en orden a Supabase. Un corte a mitad de camino no borra lo local ni duplica lo que ya se subió.
 
 Para instalarla en el celular, la aplicación debe servirse por HTTPS (en `localhost` funciona sin HTTPS, pero solo en el mismo computador).
+
+Para probar el modo sin conexión: entre con internet, abra Mi agenda (así se guarda la copia), active el modo avión y recargue. Registre un paso de la visita y vuelva a conectar: el indicador debe pasar de «Sin conexión» a «Sincronizado».

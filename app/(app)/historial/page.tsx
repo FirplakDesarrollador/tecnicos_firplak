@@ -8,6 +8,7 @@ import { aFechaISO, ahoraBogota, formatearFecha, leerFechaISO } from "@/lib/fech
 import { filtrarHistorial, otraVisitaEnCurso, pasoVisita, type Visita } from "@/lib/visitas";
 import { AvisoError, CargandoTarjetas, SinAcceso } from "../componentes/estados";
 import { TarjetaVisita } from "../componentes/tarjeta-visita";
+import { GuardarHistorial } from "./guardar-historial";
 
 export const metadata: Metadata = { title: "Historial | Técnicos Firplak" };
 
@@ -145,6 +146,9 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/historia
         </div>
       </form>
 
+      {resultado.error === null && elegido && (
+        <GuardarHistorial tecnico={sesion.tecnico} visitas={resultado.datos} cargadoEn={ahoraBogota()} />
+      )}
       {resultado.error !== null ? (
         <div className="mt-6">
           <AvisoError titulo="No pudimos cargar tu historial" detalle="Revisa tu conexión e intenta de nuevo." />

@@ -16,7 +16,7 @@ import {
   validarNombreRecibe,
   validarTelefono,
 } from "@/lib/validaciones";
-import { finalizarVisita } from "../acciones";
+import { finalizarVisitaLocal } from "@/lib/offline/acciones-locales";
 import { LienzoFirma, type LienzoFirmaRef } from "./lienzo-firma";
 
 type Datos = { nombre: string; cedula: string; correo: string; telefono: string };
@@ -227,7 +227,7 @@ export function FlujoCierre({ visitaId }: { visitaId: number }) {
             }
             iniciar(async () => {
               setError(null);
-              const r = await finalizarVisita({
+              const r = await finalizarVisitaLocal({
                 visitaId,
                 entregaParcial: pendientes,
                 ...datos,
