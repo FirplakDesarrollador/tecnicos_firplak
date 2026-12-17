@@ -322,3 +322,15 @@ Origen: `pages/aprobaciones` y `components/aprobal_service_card` (la tarjeta abr
 - Diferencias:
   - En FlutterFlow, si el asesor mac no está elegido, la lista solo muestra servicios sin asesor mac (compara con nulo), lo que también ocurre para director y logística, que no ven ese filtro. Aquí "sin elegir" muestra todos; parece un error del original y queda anotado.
   - El filtro de asesor mac también se muestra en FlutterFlow para un correo específico; es una excepción por correo pendiente de decisión (§8) y no se copió.
+
+## 13. Administración (`/administracion`, solo desarrollador)
+
+Origen: `pages/management` y `components/user_card`.
+
+- Gestionar usuarios: todos los de `Usuarios` por `display_name`, con búsqueda `iniciaPor` en nombre, correo y rol. Muestra foto, nombre, rol, correo y fecha de creación; marca "Sin cuenta de acceso" si `user_id` es nulo.
+- Foto de perfil: se sube al bucket público `publico` (FlutterFlow usa el mismo bucket) en `fotos/usuarios/` y se actualiza `Usuarios.url_foto`. La URL se valida en el servidor.
+- Llave: envía el correo de restablecimiento de Supabase Auth al correo del usuario, con confirmación. **Pendiente:** esta app no tiene la página para escribir la nueva contraseña; el enlace del correo lleva a la URL de sitio configurada en Supabase (la de FlutterFlow).
+- Crear usuario: mismos validadores (correo de 10 a 50 caracteres, nombres y apellidos de hasta 30, contraseña de 7 a 30, confirmación y rol obligatorio) y registro con correo y contraseña en Supabase Auth. Diferencias:
+  - FlutterFlow inicia sesión como el usuario nuevo al crearlo; aquí se crea con un cliente sin sesión y quien lo crea sigue en la suya.
+  - FlutterFlow pide nombres, apellidos y rol pero no los guarda en ninguna tabla. Aquí viajan como metadatos de la cuenta y tampoco se escriben en `Usuarios`: `Usuarios.id` es `bigint` sin valor por defecto, y el disparador de `auth.users` crea la fila en `CRM_Usuarios`, no en `Usuarios`. **Pendiente en la base:** definir cómo se crea la fila de `Usuarios` con rol al crear la cuenta (secuencia para `id` o disparador).
+  - Si el proyecto exige confirmar el correo, la persona debe confirmar antes de entrar.
