@@ -45,7 +45,8 @@ export function ProveedorOffline({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function BotonCerrarSesion() {
+/** Cierra sesión subiendo antes lo pendiente y borrando la copia local de este dispositivo. */
+export function useCerrarSesionSegura() {
   const [ocupado, setOcupado] = useState(false);
 
   async function salir() {
@@ -71,6 +72,12 @@ export function BotonCerrarSesion() {
       setOcupado(false);
     }
   }
+
+  return { ocupado, salir };
+}
+
+export function BotonCerrarSesion() {
+  const { ocupado, salir } = useCerrarSesionSegura();
 
   return (
     <button
