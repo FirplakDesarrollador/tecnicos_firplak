@@ -26,15 +26,20 @@ const SIN_PERMISO: Resultado = { ok: false, error: "Tu rol no puede hacer esta a
 const NO_ENCONTRADA: Resultado = { ok: false, error: "No encontramos la sala o no está a tu cargo." };
 
 async function contexto(salaId: number): Promise<{ usuario: Usuario; sala: Sala } | Resultado> {
-  const usuario = await usuarioDelModulo("exhibiciones");
+  // El detalle de la sala se abre desde Exhibiciones y desde Base de datos.
+  const desdeBD = await usuarioDelModulo("base-datos");
+  const usuario = desdeBD ?? (await usuarioDelModulo("exhibiciones"));
   if (!usuario) return SIN_PERMISO;
-  const r = await obtenerSala(salaId, usuario);
+  const r = await obtenerSala(salaId, usuario, desdeBD !== null);
   if (r.error !== null) return { ok: false, error: ERROR_CONEXION };
   if (!r.datos) return NO_ENCONTRADA;
   return { usuario, sala: r.datos };
 }
 const esResultado = (x: unknown): x is Resultado => typeof x === "object" && x !== null && "ok" in x;
-const refrescar = (id: number) => revalidatePath(`/exhibiciones/${id}`);
+const refrescar = (id: number) => {
+  revalidatePath(`/exhibiciones/${id}`);
+  revalidatePath(`/base-datos/salas/${id}`);
+};
 
 export async function guardarSala(salaId: number, d: DatosSala): Promise<Resultado> {
   const c = await contexto(salaId);

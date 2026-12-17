@@ -30,14 +30,22 @@ export async function listarSalas(usuario: Usuario, activo: boolean): Promise<Re
   );
 }
 
-/** La sala, solo si está en el alcance del usuario. */
-export async function obtenerSala(id: number, usuario: Usuario): Promise<Resultado<Sala | null>> {
+/**
+ * La sala, solo si está en el alcance del usuario. Desde Base de datos
+ * (`cualquiera`) se abre cualquier sala, como en FlutterFlow.
+ */
+export async function obtenerSala(
+  id: number,
+  usuario: Usuario,
+  cualquiera = false,
+): Promise<Resultado<Sala | null>> {
   if (!Number.isSafeInteger(id) || id <= 0) return { datos: null, error: null };
   const supabase = await createClient();
   const { data, error } = await supabase.from("query_ubicaciones").select(COLUMNAS_SALA).eq("id", id).limit(1).returns<Sala[]>();
   if (error) return { datos: null, error: error.message };
   const sala = data?.[0] ?? null;
   if (!sala) return { datos: null, error: null };
+  if (cualquiera) return { datos: sala, error: null };
   return { datos: salaEnAlcance(sala, await conEquipo(usuario)) ? sala : null, error: null };
 }
 

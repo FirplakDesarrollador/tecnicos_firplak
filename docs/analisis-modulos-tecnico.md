@@ -374,3 +374,21 @@ Diferencias y pendientes:
 - El buscador de productos de FlutterFlow carga todo el catálogo (unos 19 000) en el navegador; aquí se acota en la base con "contiene" por nombre o SKU, o el grupo exacto, y después se ordena por nombre.
 - Las fotos se guardan en `exhibiciones/salas/{id}/`. El bucket es público, como en FlutterFlow.
 - `Crear sala` se abre desde Base de datos y desde el buscador de cliente, no desde Exhibiciones; se construye con Base de datos.
+
+## 16. Base de datos (`/base-datos`, solo escritorio en el menú)
+
+Origen: `pages/base_datos`, `pages/crear_sala`, `pages/cliente_final_detalles`, `pages/sala_details` (llamado desde baseDatos) y los componentes `modal_crear_ciudad`, `modal_crear_cliente` y `crear_cliente_final`. Roles: desarrollador, mac, coordinador_comercial.
+
+| Pestaña | Lista y búsqueda | Crear |
+|---|---|---|
+| Ciudades | `query_ciudades` por ciudad; `iniciaPor` en ciudad, departamento, país y zona | `Ciudades` (país, departamento y ciudad de 4 a 25 letras, zona de `query_zonas`) |
+| Clientes | `Clientes` por nombre; `iniciaPor` en NIT y nombre | `Clientes` (tipo Distribuidor o Constructor, NIT de 8 a 14 números, nombre de 4 a 100) |
+| Salas u obras | `query_ubicaciones` activas; `iniciaPor` en sala, cliente, NIT, contacto, ciudad y coordinador; abre `/base-datos/salas/[id]` | `/base-datos/salas/nueva`: tipo, cliente del tipo, nombre (5+), dirección (7+), ciudad, contacto (5+), teléfono (7+, números + ,), asesor comercial (comercial o coordinador_comercial). Inserta `Ubicaciones` activa, sin POP, `nit` del cliente, `fotos` vacía, `modified_by` y `modified_at` |
+| Clientes finales | `query_consumidores` por nombre; abre `/base-datos/clientes-finales/[id]` | `Consumidores` con las mismas reglas de Solicitar servicio y cédula única |
+
+- El detalle de la sala desde Base de datos es el mismo formulario y fotos de Exhibiciones, sin productos (como FlutterFlow), y abre cualquier sala sin el alcance por asesor.
+- Detalle del cliente final: edita teléfono, dirección, punto de referencia, ciudad y correo (`Consumidores`). El nombre (`contacto`) solo lo cambian desarrollador y mac; la cédula es de solo lectura.
+- Diferencias:
+  - En Salas, FlutterFlow vuelve a consultar con `cliente_nombre ilike` además del filtro local; aquí se usa solo el filtro local sobre todas las salas activas.
+  - Los clientes finales son decenas de miles: sin búsqueda se muestran los primeros 300 por nombre, y con búsqueda se filtra en la base con "contiene" en nombre, cédula, dirección, ciudad, teléfono y correo.
+  - Las listas muestran hasta 300 filas.
