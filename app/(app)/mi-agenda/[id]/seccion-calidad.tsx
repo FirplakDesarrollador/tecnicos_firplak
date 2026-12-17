@@ -4,7 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { CircleAlert, LoaderCircle, Plus, X } from "lucide-react";
 import { BOTON_SECUNDARIO, CAMPO, ETIQUETA, MENSAJE_ERROR } from "@/app/componentes/estilos";
 import type { Defecto } from "@/lib/datos/agenda";
-import { agregarDefecto, quitarDefecto } from "../acciones";
+import { agregarDefectoLocal, quitarDefectoLocal } from "@/lib/offline/acciones-locales";
 
 const PLANTAS = ["Marmol sintetico", "Muebles", "Fibra de vidrio"] as const;
 const NOMBRE_PLANTA: Record<string, string> = {
@@ -93,7 +93,7 @@ export function SeccionCalidad({
         type="button"
         className={`${BOTON_SECUNDARIO} w-full sm:w-auto sm:self-start`}
         disabled={!defectoId || pendiente}
-        onClick={() => ejecutar(() => agregarDefecto(visitaId, Number(defectoId)))}
+        onClick={() => ejecutar(() => agregarDefectoLocal(visitaId, Number(defectoId)))}
       >
         {pendiente ? (
           <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
@@ -125,7 +125,7 @@ export function SeccionCalidad({
                 <span className="min-w-0 flex-1 text-sm text-texto">{nombre(defId)}</span>
                 <button
                   type="button"
-                  onClick={() => ejecutar(() => quitarDefecto(visitaId, defId))}
+                  onClick={() => ejecutar(() => quitarDefectoLocal(visitaId, defId))}
                   disabled={pendiente}
                   className="flex h-11 w-11 items-center justify-center rounded-sm text-texto-suave hover:text-danger"
                   aria-label={`Quitar ${nombre(defId)}`}

@@ -163,15 +163,22 @@ export function Documentos({ urls }: { urls: string[] | null }) {
           tipo === "imagen" ? `Foto ${i + 1}` : tipo === "video" ? `Video ${i + 1}` : tipo === "pdf" ? `PDF ${i + 1}` : `Archivo ${i + 1}`;
         return (
           <li key={url}>
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-sm border border-borde px-3 text-sm font-medium text-texto hover:bg-navy-50"
-            >
-              <Icono size={16} strokeWidth={1.75} aria-hidden="true" className="text-sage-700" />
-              {texto}
-            </a>
+            {url.startsWith("local://") ? (
+              <span className="inline-flex h-11 items-center gap-2 rounded-sm border border-dashed border-borde px-3 text-sm font-medium text-texto-suave">
+                <Icono size={16} strokeWidth={1.75} aria-hidden="true" className="text-sage-700" />
+                {texto} · pendiente de subir
+              </span>
+            ) : (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 items-center gap-2 rounded-sm border border-borde px-3 text-sm font-medium text-texto hover:bg-navy-50"
+              >
+                <Icono size={16} strokeWidth={1.75} aria-hidden="true" className="text-sage-700" />
+                {texto}
+              </a>
+            )}
           </li>
         );
       })}

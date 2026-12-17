@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
-import { eliminarEvento } from "../mi-agenda/acciones";
+import { eliminarEventoLocal } from "@/lib/offline/acciones-locales";
 import { DialogoConfirmar } from "./dialogo-confirmar";
 
 export function BotonEliminarEvento({ visitaId, nombre }: { visitaId: number; nombre: string }) {
@@ -38,7 +38,7 @@ export function BotonEliminarEvento({ visitaId, nombre }: { visitaId: number; no
         alCancelar={() => setAbierto(false)}
         alConfirmar={() =>
           iniciar(async () => {
-            const r = await eliminarEvento(visitaId);
+            const r = await eliminarEventoLocal(visitaId);
             setAbierto(false);
             if (!r.ok) setError(r.error);
           })

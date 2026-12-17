@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Suspense } from "react";
-import { Lock } from "lucide-react";
-import { listarAgenda, exigirSesionTecnico } from "@/lib/datos/agenda";
-import {
-  aFechaISO,
-  ahoraBogota,
-  formatearFecha,
-  inicioDelDia,
-  leerFechaISO,
-  sumarDias,
-} from "@/lib/fechas";
+import { listarAgenda, listarDefectos, exigirSesionTecnico } from "@/lib/datos/agenda";
+import { ahoraBogota, formatearFecha, inicioDelDia, leerFechaISO } from "@/lib/fechas";
 import { puedeEliminarEventos } from "@/lib/tecnico/roles";
-import { AvisoError, CargandoTarjetas, SinAcceso } from "../componentes/estados";
-import { DiaAgenda, SelectorSemana } from "../componentes/agenda";
+import { esGarantia } from "@/lib/visitas";
+import { CargandoTarjetas, SinAcceso } from "../componentes/estados";
+import { AgendaEnVivo } from "../componentes/agenda-en-vivo";
+import { Lock } from "lucide-react";
+import { Suspense } from "react";
 
 export const metadata: Metadata = { title: "Mi agenda | Técnicos Firplak" };
 
@@ -30,13 +23,15 @@ export default function MiAgenda({ searchParams }: PageProps<"/mi-agenda">) {
             Tus visitas abiertas y los espacios que bloqueaste.
           </p>
         </div>
-        <Link
+        {/* Recarga completa: sin red el service worker sirve la página guardada. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a
           href="/mi-agenda/nuevo-evento"
           className="inline-flex h-11 items-center gap-2 rounded-sm border border-borde-control px-4 text-sm font-medium text-texto transition-colors duration-[120ms] hover:bg-navy-50"
         >
           <Lock size={16} strokeWidth={1.75} aria-hidden="true" />
           Bloquear espacio
-        </Link>
+        </a>
       </div>
 
       <Suspense
@@ -69,48 +64,27 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/mi-agenda">[
   const ahora = ahoraBogota();
   const hoy = inicioDelDia(ahora);
   const elegido = leerFechaISO(typeof dia === "string" ? dia : null) ?? hoy;
-
   const resultado = await listarAgenda(sesion.tecnico.id);
-  if (resultado.error !== null) {
-    return (
-      <div className="mt-6">
-        <AvisoError
-          titulo="No pudimos cargar tu agenda"
-          detalle="Revisa tu conexión e intenta de nuevo."
-        >
-          <Link
-            href={`/mi-agenda?dia=${aFechaISO(elegido)}`}
-            className="mt-3 inline-flex h-11 items-center text-sm font-medium text-texto underline underline-offset-4"
-          >
-            Reintentar
-          </Link>
-        </AvisoError>
-      </div>
-    );
-  }
-
-  const visitas = resultado.datos;
+  const visitas = resultado.error === null ? resultado.datos : [];
+  const hayGarantia = visitas.some((v) => esGarantia(v.tipo_de_servicio));
+  const catalogo = hayGarantia ? (await listarDefectos()).datos : null;
   const puedeEliminar = puedeEliminarEventos(sesion.tecnico.rol);
-  const dias = Array.from({ length: DIAS_LISTADOS }, (_, i) => sumarDias(elegido, i));
 
   return (
     <>
-      <SelectorSemana elegido={elegido} hoy={hoy} visitas={visitas} />
-      <div className="mt-6 flex flex-col gap-8">
-        {dias.map((d) => (
-          <DiaAgenda
-            key={d}
-            dia={d}
-            hoy={hoy}
-            ahora={ahora}
-            visitas={visitas}
-            puedeEliminar={puedeEliminar}
-          />
-        ))}
-      </div>
+      <AgendaEnVivo
+        tecnico={sesion.tecnico}
+        visitasIniciales={visitas}
+        diaInicial={elegido}
+        hoy={hoy}
+        ahoraInicial={ahora}
+        puedeEliminar={puedeEliminar}
+        catalogoInicial={catalogo}
+        cargadoEn={resultado.error === null ? ahora : null}
+        errorCarga={resultado.error !== null}
+      />
       <p className="mt-8 text-sm text-texto-suave">
-        Ves {DIAS_LISTADOS} días desde el {formatearFecha(elegido)}. Elige otro día en la semana
-        para moverte.
+        Ves {DIAS_LISTADOS} días desde el {formatearFecha(elegido)}. Elige otro día en la semana para moverte.
       </p>
     </>
   );

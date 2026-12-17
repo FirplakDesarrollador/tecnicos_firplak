@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { CircleAlert, Play } from "lucide-react";
 import { BOTON_PRIMARIO, MENSAJE_ERROR } from "@/app/componentes/estilos";
 import { DialogoConfirmar } from "../../componentes/dialogo-confirmar";
-import { iniciarVisita } from "../acciones";
+import { iniciarVisitaLocal } from "@/lib/offline/acciones-locales";
 
 export function IniciarVisita({ visitaId }: { visitaId: number }) {
   const [abierto, setAbierto] = useState(false);
@@ -36,7 +36,7 @@ export function IniciarVisita({ visitaId }: { visitaId: number }) {
         alConfirmar={() =>
           iniciar(async () => {
             setError(null);
-            const r = await iniciarVisita(visitaId);
+            const r = await iniciarVisitaLocal(visitaId);
             setAbierto(false);
             if (!r.ok) setError(r.error);
           })

@@ -1,0 +1,155 @@
+"use client";
+
+import { createClient } from "@/lib/supabase/client";
+import { BUCKET_SERVICIOS, rutaDocumento } from "@/lib/visitas";
+import {
+  agregarDefecto,
+  crearEvento,
+  eliminarEvento,
+  finalizarVisita,
+  guardarComentario,
+  iniciarVisita,
+  quitarDefecto,
+  type ResultadoAccion,
+} from "@/app/(app)/mi-agenda/acciones";
+import { marcaEstable, type Operacion } from "./tipos";
+import type { EntradaSubida, ResultadoPaso, ResultadoSubida, TransporteSync } from "./sincronizar";
+
+function adaptar(r: ResultadoAccion): ResultadoPaso {
+  if (r.ok) return { ok: true, idRemoto: r.id };
+  return { ok: false, error: r.error, transitorio: r.transitorio === true };
+}
+
+function falloRed(error: unknown): ResultadoPaso {
+  const mensaje = error instanceof Error && error.message ? error.message : "No pudimos contactar el servidor.";
+  return { ok: false, error: mensaje, transitorio: true };
+}
+
+export function crearTransporteServidor(): TransporteSync {
+  return {
+    async iniciarVisita(op) {
+      try {
+        return adaptar(await iniciarVisita(op.visitaId));
+      } catch (error) {
+        return falloRed(error);
+      }
+    },
+    async subirArchivo(entrada) {
+      return subir(entrada);
+    },
+    async guardarComentario(op, documentos) {
+      try {
+        return adaptar(
+          await guardarComentario({
+            visitaId: op.visitaId,
+            tipo: op.tipoComentario,
+            contenido: op.contenido,
+            documentos,
+          }),
+        );
+      } catch (error) {
+        return falloRed(error);
+      }
+    },
+    async agregarDefecto(op) {
+      try {
+        return adaptar(await agregarDefecto(op.visitaId, op.defectoId));
+      } catch (error) {
+        return falloRed(error);
+      }
+    },
+    async quitarDefecto(op) {
+      try {
+        return adaptar(await quitarDefecto(op.visitaId, op.defectoId));
+      } catch (error) {
+        return falloRed(error);
+      }
+    },
+    async finalizarVisita(op, firmaBase64) {
+      try {
+        return adaptar(
+          await finalizarVisita({
+            visitaId: op.visitaId,
+            entregaParcial: op.entregaParcial,
+            nombre: op.nombre,
+            cedula: op.cedula,
+            correo: op.correo,
+            telefono: op.telefono,
+            firmaBase64,
+          }),
+        );
+      } catch (error) {
+        return falloRed(error);
+      }
+    },
+    async crearEvento(op) {
+      try {
+        const inicio = partir(op.inicio);
+        const fin = partir(op.fin);
+        if (!inicio || !fin) return { ok: false, error: "El evento no tiene una fecha válida.", transitorio: false };
+        return adaptar(
+          await crearEvento({
+            nombre: op.nombre,
+            recurrente: op.recurrente,
+            fechaInicio: inicio.fecha,
+            fechaFin: op.recurrente ? fin.fecha : null,
+            horaInicio: inicio.hora,
+            minutoInicio: inicio.minuto,
+            horaFin: fin.hora,
+            minutoFin: fin.minuto,
+            dias: op.dias,
+          }),
+        );
+      } catch (error) {
+        return falloRed(error);
+      }
+    },
+    async eliminarEvento(visitaId) {
+      try {
+        return adaptar(await eliminarEvento(visitaId));
+      } catch (error) {
+        return falloRed(error);
+      }
+    },
+  };
+}
+
+async function subir(entrada: EntradaSubida): Promise<ResultadoSubida> {
+  try {
+    const supabase = createClient();
+    const ruta = rutaDocumento(entrada.consecutivo, entrada.nombre, {
+      esVideo: entrada.clase === "video",
+      indice: entrada.indice,
+      marcaMicros: entrada.marcaMicros,
+    });
+    const { error } = await supabase.storage.from(BUCKET_SERVICIOS).upload(ruta, entrada.bytes, {
+      contentType: entrada.clase === "imagen" ? "image/jpeg" : entrada.tipo || undefined,
+      upsert: true,
+    });
+    if (error) {
+      return {
+        ok: false,
+        error: `No se pudo subir "${entrada.nombre}". Revisa tu conexión.`,
+        transitorio: true,
+      };
+    }
+    const { data } = supabase.storage.from(BUCKET_SERVICIOS).getPublicUrl(ruta);
+    return { ok: true, url: data.publicUrl };
+  } catch (error) {
+    const paso = falloRed(error);
+    return { ok: false, error: paso.ok ? "No se pudo subir el archivo." : paso.error, transitorio: true };
+  }
+}
+
+function partir(texto: string): { fecha: string; hora: number; minuto: number } | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(texto);
+  if (!m) return null;
+  return { fecha: m[1], hora: Number(m[2]), minuto: Number(m[3]) };
+}
+
+/** La marca viaja en la ruta; se deja exportada para que el transporte y las pruebas coincidan. */
+export function marcaDe(opId: string, archivoId: string): number {
+  return marcaEstable(opId, archivoId);
+}
+
+export type { Operacion };

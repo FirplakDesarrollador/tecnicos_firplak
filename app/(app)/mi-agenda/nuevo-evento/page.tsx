@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { exigirSesionTecnico } from "@/lib/datos/agenda";
@@ -12,13 +11,15 @@ export const metadata: Metadata = { title: "Bloquear espacio | Técnicos Firplak
 export default function NuevoEvento() {
   return (
     <main className="px-seguro mx-auto w-full max-w-2xl flex-1 pt-4 pb-8 sm:px-6 lg:pt-8">
-      <Link
-        href="/mi-agenda"
-        className="-ml-2 mb-3 inline-flex h-11 items-center gap-1.5 rounded-sm px-2 text-sm font-medium text-texto hover:bg-navy-50"
-      >
+        {/* Recarga completa: sin red el service worker sirve la agenda guardada. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a
+          href="/mi-agenda"
+          className="-ml-2 mb-3 inline-flex h-11 items-center gap-1.5 rounded-sm px-2 text-sm font-medium text-texto hover:bg-navy-50"
+        >
         <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
         Mi agenda
-      </Link>
+        </a>
       <h1 className="texto-h1 text-texto">Bloquear espacio</h1>
       <p className="mt-2 max-w-prose text-sm leading-relaxed text-texto-suave">
         Crea un evento personal para que no te agenden visitas en ese horario. No se puede crear si se

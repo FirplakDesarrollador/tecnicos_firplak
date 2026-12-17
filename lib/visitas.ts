@@ -7,9 +7,13 @@ import {
   UN_DIA_MS,
   aMarca,
   diaSemana,
+  formatearFecha,
+  formatearHora,
   inicioDelDia,
+  leerFechaISO,
   mismoDia,
 } from "./fechas";
+import { validarNombreEvento } from "./validaciones";
 
 /** Fila de la vista `query_visita_servicio` (columnas que usa la app). */
 export type Visita = {
@@ -338,6 +342,93 @@ export const DIAS_SEMANA = [
   { valor: "6", nombre: "Sábado" },
   { valor: "7", nombre: "Domingo" },
 ] as const;
+
+export type EntradaEvento = {
+  nombre: string;
+  recurrente: boolean;
+  fechaInicio: string;
+  fechaFin: string | null;
+  horaInicio: number;
+  minutoInicio: number;
+  horaFin: number;
+  minutoFin: number;
+  dias: string[];
+};
+
+/** Valida el formulario de un evento personal y devuelve el rango en hora de Bogotá. */
+export function interpretarEvento(
+  entrada: EntradaEvento,
+):
+  | { ok: true; nombre: string; recurrente: boolean; dias: string[]; inicio: number; fin: number }
+  | { ok: false; error: string } {
+  const errorNombre = validarNombreEvento(entrada.nombre ?? "");
+  if (errorNombre) return { ok: false, error: errorNombre };
+
+  const fecha1 = leerFechaISO(entrada.fechaInicio);
+  if (fecha1 === null) return { ok: false, error: "Elige la fecha de inicio del evento." };
+  const horaValida = (h: number) => (HORAS_EVENTO as number[]).includes(h);
+  const minutoValido = (m: number) => (MINUTOS_EVENTO as readonly number[]).includes(m);
+  if (
+    !horaValida(entrada.horaInicio) ||
+    !horaValida(entrada.horaFin) ||
+    !minutoValido(entrada.minutoInicio) ||
+    !minutoValido(entrada.minutoFin)
+  ) {
+    return { ok: false, error: "Elige horas entre las 5:00 y las 21:30." };
+  }
+  const minutosDia = (h: number, m: number) => h * 60 + m;
+  if (
+    minutosDia(entrada.horaFin, entrada.minutoFin) <=
+    minutosDia(entrada.horaInicio, entrada.minutoInicio)
+  ) {
+    return { ok: false, error: "La hora de fin debe ser posterior a la de inicio." };
+  }
+
+  const diasValidos: string[] = DIAS_SEMANA.map((d) => d.valor);
+  const dias = entrada.recurrente
+    ? Array.from(new Set((entrada.dias ?? []).filter((d) => diasValidos.includes(d)))).sort()
+    : [];
+  let fecha2 = fecha1;
+  if (entrada.recurrente) {
+    if (dias.length === 0) {
+      return {
+        ok: false,
+        error: "Para un evento recurrente, elige los días de la semana en que se repite.",
+      };
+    }
+    const leida = leerFechaISO(entrada.fechaFin);
+    if (leida === null || leida <= fecha1) {
+      return { ok: false, error: "La fecha final debe ser posterior a la fecha de inicio." };
+    }
+    fecha2 = leida;
+  }
+
+  const hora = (dia: number, h: number, m: number) => dia + (h * 60 + m) * 60_000;
+  return {
+    ok: true,
+    nombre: entrada.nombre.trim(),
+    recurrente: entrada.recurrente,
+    dias,
+    inicio: hora(fecha1, entrada.horaInicio, entrada.minutoInicio),
+    fin: hora(fecha2, entrada.horaFin, entrada.minutoFin),
+  };
+}
+
+/** Texto de un cruce de agenda, para mostrarlo al técnico. */
+export function describirCruce(v: Visita): string {
+  const inicio = aMarca(v.fecha_hora_inicio);
+  const fin = aMarca(v.fecha_hora_fin);
+  const horas =
+    inicio !== null && fin !== null ? `${formatearHora(inicio)} a ${formatearHora(fin)}` : "sin hora";
+  const fechas =
+    inicio === null
+      ? ""
+      : v.recurrente && fin !== null
+        ? `del ${formatearFecha(inicio)} al ${formatearFecha(fin)}`
+        : formatearFecha(inicio);
+  const nombre = v.personal ? v.nombre : `Visita de servicio${v.nombre ? ` (${v.nombre})` : ""}`;
+  return `${nombre}: ${fechas}, ${horas}`;
+}
 
 /** Horas de 5 a 21 y minutos 00 o 30, como en FlutterFlow. */
 export const HORAS_EVENTO = Array.from({ length: 17 }, (_, i) => i + 5);

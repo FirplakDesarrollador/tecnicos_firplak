@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ChevronRight, Lock, MapPin } from "lucide-react";
 import { aMarca, formatearFecha, formatearHora } from "@/lib/fechas";
 import {
@@ -57,7 +56,7 @@ export function TarjetaVisita({
   const { ciudad, direccion } = contactoVisita(visita);
   const inicio = aMarca(visita.fecha_hora_inicio);
   return (
-    <Link
+    <a
       href={href}
       className="group flex items-stretch gap-3 rounded-md border border-borde bg-superficie p-4 shadow-sm transition-colors duration-[120ms] hover:border-sage-300 hover:bg-navy-50/50"
     >
@@ -90,7 +89,7 @@ export function TarjetaVisita({
         aria-hidden="true"
         className="shrink-0 self-center text-sage-500 transition-transform duration-[120ms] group-hover:translate-x-0.5"
       />
-    </Link>
+    </a>
   );
 }
 

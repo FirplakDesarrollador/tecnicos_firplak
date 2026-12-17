@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { CircleAlert, LoaderCircle, Lock } from "lucide-react";
 import {
   BOTON_PRIMARIO,
@@ -11,13 +10,12 @@ import {
 } from "@/app/componentes/estilos";
 import { validarNombreEvento } from "@/lib/validaciones";
 import { DIAS_SEMANA, HORAS_EVENTO, MINUTOS_EVENTO } from "@/lib/visitas";
-import { crearEvento } from "../acciones";
+import { crearEventoLocal } from "@/lib/offline/acciones-locales";
 
 const dos = (n: number) => String(n).padStart(2, "0");
 
 export function FormularioEvento({ hoy }: { hoy: string }) {
   const id = useId();
-  const router = useRouter();
   const [nombre, setNombre] = useState("");
   const [recurrente, setRecurrente] = useState(false);
   const [fechaInicio, setFechaInicio] = useState(hoy);
@@ -42,7 +40,7 @@ export function FormularioEvento({ hoy }: { hoy: string }) {
     iniciar(async () => {
       setError(null);
       setCruces([]);
-      const r = await crearEvento({
+      const r = await crearEventoLocal({
         nombre,
         recurrente,
         fechaInicio,
@@ -58,7 +56,9 @@ export function FormularioEvento({ hoy }: { hoy: string }) {
         setCruces(r.cruces ?? []);
         return;
       }
-      router.push(`/mi-agenda?dia=${fechaInicio}`);
+      // Recarga completa para abrir la agenda guardada aunque no haya red.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign(`/mi-agenda?dia=${fechaInicio}`);
     });
   }
 
