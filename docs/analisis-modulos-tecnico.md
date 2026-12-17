@@ -442,3 +442,12 @@ Origen: `pages/solicitudes_list`, `solicituddetalle`, `components/solicitud_card
 - Detalle: datos del cliente, servicio solicitado, productos (arreglo libre: grupo, medida, personas, calentador a gas, observaciones) y enlaces https a RUT, factura y soporte de pago.
 - Convertir: el formulario de Solicitar servicio con canal e-commerce, el tipo de la solicitud ("Instalación" → `instalacion`) y sus observaciones. Al crear el servicio se borra la fila de `solicitudes_clientes`, como FlutterFlow.
 - Diferencias con FlutterFlow, que fija `ubicacion_id = 2126`, `tipo_de_servicio = 'instalacion'`, `facturado = true` y el consecutivo de la solicitud: aquí se usan las reglas normales de Solicitar servicio (consecutivo nuevo, tipo y facturado elegidos, cliente final obligatorio en e-commerce). El consecutivo de la solicitud no pasa al servicio.
+
+### 20.2 Quejas (`/quejas`, `/quejas/nueva`, `/quejas/[id]`, `menu: "oculto"`)
+
+Origen: `quejas_list`, `formulariodequejas`, `formulariodequejas_view`, `components/quejaitem`. Roles propuestos: desarrollador, mac, coordinador_servicio.
+
+- Lista: tabla `queja`, de la más nueva a la más vieja (FlutterFlow no ordena); la tarjeta muestra el código, o el id si no tiene código.
+- Radicar: canal de venta (las 5 opciones de FlutterFlow), orden de venta, cliente distribuidor o sala (`query_ubicaciones`), cliente final opcional (`query_consumidores`), detalle, productos de la compra y productos con novedad (`Productos`, guardados como `[{sku, nombre, id, cantidad}]`, igual que `ingresarproductos`).
+- Diferencias: FlutterFlow guarda los datos del cliente final copiando los del distribuidor aunque se elija un cliente final; aquí, si se elige, se guardan los del cliente final y `es_cliente_final`. No se guardan `codigo_queja`, `estado` ni `adjuntos`, como en el formulario de FlutterFlow (la vista de FlutterFlow inserta otra queja con código "1"; no se copió). Se exige canal, distribuidor, detalle y al menos un producto en cada lista.
+- Pendiente: quién numera `codigo_queja` y maneja `estado`; los adjuntos; los roles.
