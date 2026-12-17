@@ -62,3 +62,19 @@ describe("acciones por rol", () => {
     expect(puedeBorrarServicio("mac")).toBe(false);
   });
 });
+
+describe("buscar servicio cerrado", () => {
+  it("valida como FlutterFlow", async () => {
+    const { validarBusquedaCerrado } = await import("./servicios");
+    expect(validarBusquedaCerrado("abc")).toMatch(/6/);
+    expect(validarBusquedaCerrado("FJua*Per")).toMatch(/signos/);
+    expect(validarBusquedaCerrado("Pérez 10-2")).toBeNull();
+  });
+  it("aplica el alcance de buscar_servicio", async () => {
+    const { cerradoEnAlcance, camposBusquedaCerrado } = await import("./servicios");
+    expect(cerradoEnAlcance({ comercial_id: 1, coordinador_id: 2 }, { id: 9, rol: "ecommerce" })).toBe(true);
+    expect(cerradoEnAlcance({ comercial_id: 1, coordinador_id: 2 }, { id: 9, rol: "comercial" })).toBe(false);
+    expect(cerradoEnAlcance({ comercial_id: 1, coordinador_id: 9 }, { id: 9, rol: "comercial" })).toBe(true);
+    expect(camposBusquedaCerrado("comercial")).not.toContain("asesor_nombre");
+  });
+});

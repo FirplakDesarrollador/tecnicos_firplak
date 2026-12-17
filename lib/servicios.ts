@@ -238,3 +238,39 @@ export function textoAprobacion(a: Aprobacion | null): string {
 
 /** Módulos desde los que se abre el detalle de un servicio. */
 export const MODULOS_DETALLE = ["servicios-abiertos", "servicios-cerrados", "aprobaciones"];
+
+// ---- Buscar servicio cerrado (services_list_close + función `buscar_servicio`) ----
+
+/** Roles que buscan en todos los servicios; el resto solo donde es comercial o coordinador. */
+export const ROLES_CERRADOS_TODOS = ["desarrollador", "gerente", "mac", "director_comercial", "ecommerce"];
+
+/** Campos de la búsqueda; los roles con alcance total también buscan por asesor. */
+export function camposBusquedaCerrado(rol: string | null): string[] {
+  const campos = [
+    "consecutivo",
+    "numero_de_pedido",
+    "ubicacion_nombre",
+    "ubicacion_nit",
+    "cliente_nombre",
+    "consumidor_contacto",
+    "consumidor_cedula",
+  ];
+  return rolEn(ROLES_CERRADOS_TODOS, rol) ? [...campos, "asesor_nombre"] : campos;
+}
+
+/** Validación del campo de búsqueda, igual que FlutterFlow. */
+export function validarBusquedaCerrado(texto: string): string | null {
+  const t = texto.trim();
+  if (!t) return "Escribe qué buscar.";
+  if (t.length < 6) return "Escribe al menos 6 caracteres.";
+  if (!/^[0-9a-zA-Z\s\-_&#.,áéíóúÁÉÍÓÚñÑ]+$/.test(t)) return "Usa solo letras, números y los signos - _ & # . ,";
+  return null;
+}
+
+/** ¿Un servicio cerrado entra en el alcance de búsqueda del usuario? */
+export function cerradoEnAlcance(
+  s: Pick<Servicio, "comercial_id" | "coordinador_id">,
+  usuario: { id: number; rol: string | null },
+): boolean {
+  return rolEn(ROLES_CERRADOS_TODOS, usuario.rol) || s.comercial_id === usuario.id || s.coordinador_id === usuario.id;
+}

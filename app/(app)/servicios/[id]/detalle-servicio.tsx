@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { aMarca, formatearFecha, formatearFechaHora } from "@/lib/fechas";
 import type { Usuario } from "@/lib/datos/sesion";
 import {
@@ -77,12 +78,25 @@ function FilaAprobacion({ titulo, a, children }: { titulo: string; a: Aprobacion
   );
 }
 
+/** Vuelve a la lista de donde viene el servicio (abiertos o cerrados). */
+export function Volver({ abierto }: { abierto: boolean }) {
+  return (
+    <Link
+      href={abierto ? "/servicios" : "/servicios-cerrados"}
+      className="-ml-2 mb-3 inline-flex h-11 items-center gap-1.5 rounded-sm px-2 text-sm font-medium text-texto hover:bg-navy-50"
+    >
+      <ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+      {abierto ? "Servicios abiertos" : "Servicios cerrados"}
+    </Link>
+  );
+}
+
 export async function DetalleServicio({ id, usuario }: { id: number; usuario: Usuario }) {
   const equipo = await conEquipo(usuario);
   const r = await obtenerServicio(id, equipo);
-  if (r.error !== null) return <AvisoError titulo="No pudimos cargar el servicio" detalle="Revisa tu conexión y vuelve a abrir la página." />;
+  if (r.error !== null) return <><Volver abierto /><AvisoError titulo="No pudimos cargar el servicio" detalle="Revisa tu conexión y vuelve a abrir la página." /></>;
   const s = r.datos;
-  if (!s) return <AvisoError titulo="No encontramos este servicio" detalle="No existe o no está a tu cargo." />;
+  if (!s) return <><Volver abierto /><AvisoError titulo="No encontramos este servicio" detalle="No existe o no está a tu cargo." /></>;
 
   const rol = usuario.rol;
   const abierto = s.estado === true;
@@ -99,7 +113,8 @@ export async function DetalleServicio({ id, usuario }: { id: number; usuario: Us
 
   return (
     <div className="flex flex-col gap-4">
-      <header>
+      <div><Volver abierto={abierto} /></div>
+      <header className="-mt-4">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="texto-h1 text-texto">{s.consecutivo}</h1>
           <EstadoVisita estado={abierto ? s.estado_visita : "Terminado"} />

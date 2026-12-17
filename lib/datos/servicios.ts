@@ -9,6 +9,8 @@ import {
   COLUMNAS_SERVICIO,
   MAC_EXCLUIDOS_FILTRO,
   alcanceServicios,
+  camposBusquedaCerrado,
+  cerradoEnAlcance,
   servicioEnAlcance,
   type Servicio,
 } from "@/lib/servicios";
@@ -55,7 +57,27 @@ export async function obtenerServicio(
     .returns<Servicio[]>();
   if (error) return { datos: null, error: error.message };
   const s = data?.[0] ?? null;
-  return { datos: s && servicioEnAlcance(s, usuario) ? s : null, error: null };
+  const visible = s && (servicioEnAlcance(s, usuario) || (s.estado === false && cerradoEnAlcance(s, usuario)));
+  return { datos: visible ? s : null, error: null };
+}
+
+/**
+ * Servicios cerrados que coinciden con la búsqueda. Hace en el servidor lo que
+ * la función `buscar_servicio`, pero con el usuario de la sesión (la función
+ * recibe el id del usuario desde el navegador).
+ */
+export async function buscarCerrados(usuario: Usuario, busqueda: string): Promise<Resultado<Servicio[]>> {
+  const supabase = await createClient();
+  const valor = busqueda.trim().replace(/["\\]/g, "");
+  const filtro = camposBusquedaCerrado(usuario.rol)
+    .map((c) => `${c}.ilike."*${valor}*"`)
+    .join(",");
+  let consulta = supabase.from("query_servicios").select(COLUMNAS_SERVICIO).eq("estado", false).or(filtro);
+  if (!cerradoEnAlcance({ comercial_id: -1, coordinador_id: -1 }, usuario))
+    consulta = consulta.or(`coordinador_id.eq.${usuario.id},comercial_id.eq.${usuario.id}`);
+  const { data, error } = await consulta.order("created_at", { ascending: true }).limit(500).returns<Servicio[]>();
+  if (error) return { datos: null, error: error.message };
+  return { datos: data ?? [], error: null };
 }
 
 export type Comentario = {

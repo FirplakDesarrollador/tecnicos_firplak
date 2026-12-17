@@ -298,3 +298,13 @@ El cliente final se muestra a comercial, coord_servicio, coord_tecnico, desarrol
 - La excepción por correo que permite editar en el detalle a tres usuarios queda como pendiente de decisión (§8).
 - El cierre escribe la observación y luego el servicio en dos pasos: sin transacción en la base, si el segundo falla queda la observación sin cierre (igual que FlutterFlow).
 - "Exportar servicios" (Excel) no se construyó.
+
+## 11. Buscar servicio cerrado (`/servicios-cerrados`)
+
+Origen: `pages/services_list_close` y la función de la base `buscar_servicio(busqueda, usuario_id)`.
+
+- El campo exige 6 caracteres o más y solo letras, números, espacios y `- _ & # . ,` (mismo validador).
+- Búsqueda "contiene" sin distinguir mayúsculas en consecutivo, pedido, sala, NIT, cliente, nombre y cédula del cliente final; desarrollador, gerente, mac, director_comercial y ecommerce también buscan por asesor y ven todos los servicios. El resto solo ve los servicios donde es comercial o coordinador.
+- Se muestran solo los cerrados (`estado = false`) y la tarjeta abre el mismo detalle de `/servicios/[id]`, en modo cerrado (sin agendar, observar ni cerrar).
+- Diferencia de seguridad: la función `buscar_servicio` recibe el `usuario_id` desde el navegador, así que cualquiera con sesión puede pedirla con otro id. Aquí la búsqueda se hace en el servidor con el usuario de la sesión y no se llama a la función. **Pendiente en la base:** que la función tome el usuario de `auth.uid()` en vez del parámetro.
+- Límite: 500 resultados.
