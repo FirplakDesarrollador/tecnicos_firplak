@@ -451,3 +451,11 @@ Origen: `quejas_list`, `formulariodequejas`, `formulariodequejas_view`, `compone
 - Radicar: canal de venta (las 5 opciones de FlutterFlow), orden de venta, cliente distribuidor o sala (`query_ubicaciones`), cliente final opcional (`query_consumidores`), detalle, productos de la compra y productos con novedad (`Productos`, guardados como `[{sku, nombre, id, cantidad}]`, igual que `ingresarproductos`).
 - Diferencias: FlutterFlow guarda los datos del cliente final copiando los del distribuidor aunque se elija un cliente final; aquí, si se elige, se guardan los del cliente final y `es_cliente_final`. No se guardan `codigo_queja`, `estado` ni `adjuntos`, como en el formulario de FlutterFlow (la vista de FlutterFlow inserta otra queja con código "1"; no se copió). Se exige canal, distribuidor, detalle y al menos un producto en cada lista.
 - Pendiente: quién numera `codigo_queja` y maneja `estado`; los adjuntos; los roles.
+
+### 20.3 Seguimiento pedidos (`/seguimiento-pedidos`, `menu: "oculto"`)
+
+Origen: `seguimientopedidos`. Roles propuestos: desarrollador, mac, auxiliar_pedidos.
+
+- En FlutterFlow es un esqueleto: tres pestañas (OV pendientes, Entregas, Facturación) sin datos ni consultas; la primera solo dice que ahí van los filtros. Además, su tarjeta del inicio abre Quejas por error.
+- Aquí se copia igual: las tres pestañas con un aviso de que aún no tienen información. No hay tabla en la base para estos datos.
+- Pendiente: definir la fuente de las órdenes de venta, entregas y facturación (probablemente SAP) antes de construirlo.
