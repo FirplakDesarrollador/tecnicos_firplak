@@ -312,7 +312,7 @@ export function puedeAbrirRuta(rol: string | null | undefined, pathname: string)
 }
 
 /** Módulos ya construidos en la app Next.js. Los demás no se muestran aún. */
-export const MODULOS_CONSTRUIDOS: readonly string[] = ["solicitar-servicio", "servicios-abiertos", "servicios-cerrados", "aprobaciones", "mi-agenda", "administracion", "ayuda", "historial", "exhibiciones", "base-datos", "almacenes", "agenda-tecnicos"];
+export const MODULOS_CONSTRUIDOS: readonly string[] = ["solicitar-servicio", "servicios-abiertos", "servicios-cerrados", "aprobaciones", "mi-agenda", "administracion", "ayuda", "historial", "exhibiciones", "base-datos", "almacenes", "agenda-tecnicos", "bi"];
 
 /** Módulos del rol que se muestran en el menú (solo los construidos). */
 export function modulosVisibles(rol: string | null | undefined): Modulo[] {

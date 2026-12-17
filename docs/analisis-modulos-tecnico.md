@@ -415,3 +415,11 @@ Origen: `pages/agenda_tecnicos` y `components/locked_card`. Roles: desarrollador
 - Visitas: `query_visita_servicio` del técnico con `estado = true` y `fecha_hora_fin` desde el día elegido; incluye eventos recurrentes por día de la semana y rango de fechas.
 - Cada día se divide en medias horas de 5:00 a 20:00. Las libres consecutivas se juntan en "Disponible"; las ocupadas muestran el servicio (consecutivo, tipo y horario) con enlace a `/servicios/[id]`, o el evento personal bloqueado.
 - Solo lectura, igual que FlutterFlow: el agendamiento con fecha se hace desde el detalle del servicio. En esta app ese detalle solo tiene "Agendar sin fecha" (Preagendado); agendar en una franja (`disponible_card`: duración de 1 a 8 horas, sin cruces, después de ahora) queda pendiente.
+
+## 19. Informe BI (`/informe-bi`)
+
+Origen: `pages/informe_bi`. Roles: desarrollador, gerente, mac, coordinador_servicio, coordinador_tecnico.
+
+- FlutterFlow embebe un tablero publicado de Power BI con la dirección fija en el código. Aquí se lee de la variable de servidor `INFORME_BI_URL` (plantilla en `.env.example`), y solo se acepta `https://app.powerbi.com/...`. Esa dirección no se copió al repositorio: hay que tomarla de FlutterFlow y ponerla en `.env` y en el despliegue.
+- Sin la variable, la página muestra que el informe no está configurado.
+- Pendiente: es un enlace "Publicar en la web" de Power BI, que cualquiera con la dirección puede ver sin iniciar sesión. Si los datos son internos, conviene un informe con inicio de sesión de Microsoft o un embebido con token.
