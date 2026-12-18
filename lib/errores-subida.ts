@@ -91,3 +91,15 @@ export function describirFalloSubida(nombre: string, error: unknown): FalloSubid
     transitorio: estado === 0,
   };
 }
+
+/**
+ * ¿Storage respondió que el objeto ya existe? Pasa al reintentar una subida
+ * sin upsert cuya respuesta se perdió: la ruta es estable, así que el objeto
+ * guardado es el mismo archivo y se puede dar por subido.
+ */
+export function esArchivoYaExistente(error: unknown): boolean {
+  const e = comoError(error);
+  const estado = typeof e.status === "number" ? e.status : Number(texto(e.status)) || 0;
+  const clave = (texto(e.statusCode) + " " + texto(e.message)).toLowerCase();
+  return estado === 409 || clave.includes("duplicate") || clave.includes("already exists");
+}

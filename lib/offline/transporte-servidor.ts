@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { BUCKET_SERVICIOS, rutaDocumento, TAMANO_MAXIMO_ARCHIVO } from "@/lib/visitas";
-import { describirFalloSubida } from "@/lib/errores-subida";
+import { describirFalloSubida, esArchivoYaExistente } from "@/lib/errores-subida";
 import {
   agregarDefecto,
   crearEvento,
@@ -130,11 +130,16 @@ async function subir(entrada: EntradaSubida): Promise<ResultadoSubida> {
       indice: entrada.indice,
       marcaMicros: entrada.marcaMicros,
     });
+    // Sin upsert: el upsert hace INSERT ... ON CONFLICT DO UPDATE ... RETURNING,
+    // y el RETURNING exige una política SELECT sobre storage.objects que el
+    // bucket servicios no tiene para los técnicos (403 RLS). La ruta es estable
+    // por operación y archivo, así que si ya existe es el mismo archivo de un
+    // intento anterior: se toma como subido. Es igual que la app FlutterFlow.
     const { error } = await supabase.storage.from(BUCKET_SERVICIOS).upload(ruta, entrada.bytes, {
       contentType: entrada.clase === "imagen" ? "image/jpeg" : entrada.tipo || undefined,
-      upsert: true,
+      upsert: false,
     });
-    if (error) return { ok: false, ...describirFalloSubida(entrada.nombre, error) };
+    if (error && !esArchivoYaExistente(error)) return { ok: false, ...describirFalloSubida(entrada.nombre, error) };
     const { data } = supabase.storage.from(BUCKET_SERVICIOS).getPublicUrl(ruta);
     return { ok: true, url: data.publicUrl };
   } catch (error) {
