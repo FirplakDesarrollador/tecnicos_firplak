@@ -1,5 +1,6 @@
 "use client";
 
+import { describirFalloSubida } from "@/lib/errores-subida";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Camera, KeyRound, LoaderCircle } from "lucide-react";
@@ -72,7 +73,7 @@ export function AccionesUsuario({ usuarioId, nombre, foto }: { usuarioId: number
                 .from(BUCKET_PUBLICO)
                 .upload(ruta, await reducirImagen(archivo), { contentType: "image/jpeg", upsert: false });
               if (error) {
-                setResultado({ ok: false, error: "No se pudo subir la foto. Revisa tu conexión." });
+                setResultado({ ok: false, error: describirFalloSubida(archivo.name, error).error });
                 return;
               }
               const r = await actualizarFoto(usuarioId, supabase.storage.from(BUCKET_PUBLICO).getPublicUrl(ruta).data.publicUrl);

@@ -1,5 +1,6 @@
 "use client";
 
+import { describirFalloSubida } from "@/lib/errores-subida";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Check, ImageIcon, LoaderCircle, Plus, Search, Trash2 } from "lucide-react";
@@ -376,7 +377,7 @@ export function FotosSala({ salaId, fotos }: { salaId: number; fotos: string[] }
                 const { error } = await supabase.storage
                   .from(BUCKET_EXHIBICIONES)
                   .upload(ruta, cuerpo, { contentType: esImagen ? "image/jpeg" : archivo.type || undefined, upsert: false });
-                if (error) throw new Error(`No se pudo subir "${archivo.name}". Revisa tu conexión.`);
+                if (error) throw new Error(describirFalloSubida(archivo.name, error).error);
                 urls.push(supabase.storage.from(BUCKET_EXHIBICIONES).getPublicUrl(ruta).data.publicUrl);
               }
             } catch (err) {
