@@ -1,6 +1,7 @@
 /** Subida de archivos al bucket `servicios` desde el navegador, con la sesión del usuario. */
 import { createClient } from "@/lib/supabase/client";
 import { BUCKET_SERVICIOS, TAMANO_MAXIMO_ARCHIVO, rutaDocumento } from "@/lib/visitas";
+import { describirFalloSubida } from "@/lib/errores-subida";
 
 /** Fotos reducidas a 1280 × 720 como máximo, igual que FlutterFlow. */
 const ANCHO_MAXIMO = 1280;
@@ -50,7 +51,7 @@ export async function subirArchivos(
       const { error } = await supabase.storage
         .from(BUCKET_SERVICIOS)
         .upload(ruta, cuerpo, { contentType: esImagen ? "image/jpeg" : archivo.type || undefined, upsert: false });
-      if (error) throw new Error(`No se pudo subir "${archivo.name}". Revisa tu conexión.`);
+      if (error) throw new Error(describirFalloSubida(archivo.name, error).error);
       subidos.push({ url: supabase.storage.from(BUCKET_SERVICIOS).getPublicUrl(ruta).data.publicUrl, nombre: archivo.name });
     }
     return { subidos, error: null };

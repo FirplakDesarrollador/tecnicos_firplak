@@ -449,15 +449,33 @@ export function rutaDocumento(
   nombreOriginal: string,
   opciones: { esVideo?: boolean; indice?: number; marcaMicros: number },
 ): string {
-  const ext = opciones.esVideo
-    ? "mp4"
-    : (nombreOriginal.split(".").pop() ?? "bin").toLowerCase();
+  const ext = opciones.esVideo ? "mp4" : extensionSegura(nombreOriginal);
   const indice = opciones.indice !== undefined ? `_${opciones.indice}` : "";
   return `${carpetaDocumentos(consecutivo)}/${opciones.marcaMicros}${indice}.${ext}`;
 }
 
+/**
+ * Storage solo acepta en la clave letras y números ASCII y unos pocos signos.
+ * Un consecutivo con "ñ" (p. ej. EstMuñInst91397) hacía fallar la subida con
+ * 400 InvalidKey. Se quitan las tildes (ñ → n), igual que las carpetas que ya
+ * existen en el bucket (EstMunInst74225), y cualquier otro carácter pasa a "_".
+ */
+export function segmentoStorage(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9._-]+/g, "_");
+}
+
+function extensionSegura(nombreOriginal: string): string {
+  const punto = nombreOriginal.lastIndexOf(".");
+  if (punto < 0 || punto === nombreOriginal.length - 1) return "bin";
+  const ext = segmentoStorage(nombreOriginal.slice(punto + 1).toLowerCase()).replace(/[^a-z0-9]/g, "");
+  return ext || "bin";
+}
+
 export function carpetaDocumentos(consecutivo: string): string {
-  return `${consecutivo.replace(/\/+$/, "")}/documentos`;
+  return `${segmentoStorage(consecutivo.replace(/\/+$/, ""))}/documentos`;
 }
 
 /** ¿La URL es un archivo público del bucket en la carpeta del servicio? */

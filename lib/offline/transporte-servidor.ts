@@ -1,7 +1,8 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import { BUCKET_SERVICIOS, rutaDocumento } from "@/lib/visitas";
+import { BUCKET_SERVICIOS, rutaDocumento, TAMANO_MAXIMO_ARCHIVO } from "@/lib/visitas";
+import { describirFalloSubida } from "@/lib/errores-subida";
 import {
   agregarDefecto,
   crearEvento,
@@ -116,6 +117,13 @@ export function crearTransporteServidor(): TransporteSync {
 
 async function subir(entrada: EntradaSubida): Promise<ResultadoSubida> {
   try {
+    if (entrada.bytes.size > TAMANO_MAXIMO_ARCHIVO) {
+      return {
+        ok: false,
+        error: `"${entrada.nombre}" pesa más de 50 MB. Quítalo y adjunta uno más liviano.`,
+        transitorio: false,
+      };
+    }
     const supabase = createClient();
     const ruta = rutaDocumento(entrada.consecutivo, entrada.nombre, {
       esVideo: entrada.clase === "video",
@@ -126,18 +134,11 @@ async function subir(entrada: EntradaSubida): Promise<ResultadoSubida> {
       contentType: entrada.clase === "imagen" ? "image/jpeg" : entrada.tipo || undefined,
       upsert: true,
     });
-    if (error) {
-      return {
-        ok: false,
-        error: `No se pudo subir "${entrada.nombre}". Revisa tu conexión.`,
-        transitorio: true,
-      };
-    }
+    if (error) return { ok: false, ...describirFalloSubida(entrada.nombre, error) };
     const { data } = supabase.storage.from(BUCKET_SERVICIOS).getPublicUrl(ruta);
     return { ok: true, url: data.publicUrl };
   } catch (error) {
-    const paso = falloRed(error);
-    return { ok: false, error: paso.ok ? "No se pudo subir el archivo." : paso.error, transitorio: true };
+    return { ok: false, ...describirFalloSubida(entrada.nombre, error) };
   }
 }
 
