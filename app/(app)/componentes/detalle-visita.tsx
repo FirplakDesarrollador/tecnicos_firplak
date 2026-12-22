@@ -323,17 +323,17 @@ function ObservacionesServicio({ visita }: { visita: Visita }) {
               ))}
             </ol>
             {resto.length > 0 && (
-              <details className="group">
-                <summary className="ml-6 inline-flex h-11 cursor-pointer list-none items-center gap-1.5 rounded-sm px-2 text-sm font-semibold text-navy-700 hover:bg-navy-50 [&::-webkit-details-marker]:hidden">
-                  <ChevronDown size={16} strokeWidth={2} aria-hidden="true" className="transition-transform group-open:rotate-180" />
-                  <span className="group-open:hidden">Ver todas ({lista.length})</span>
-                  <span className="hidden group-open:inline">Ver menos</span>
-                </summary>
-                <ol className="flex flex-col pt-2">
+              <details className="group flex flex-col">
+                <ol className="order-1 flex-col gap-0 pt-5">
                   {resto.map((c, i) => (
                     <EntradaObservacion key={c.id} c={c} ultima={i === resto.length - 1} />
                   ))}
                 </ol>
+                <summary className="order-2 mt-1 ml-6 inline-flex h-11 cursor-pointer list-none items-center gap-1.5 rounded-sm px-2 text-sm font-semibold text-navy-700 hover:bg-navy-50 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown size={16} strokeWidth={2} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+                  <span className="group-open:hidden">Ver todas ({lista.length})</span>
+                  <span className="hidden group-open:inline">Ver menos</span>
+                </summary>
               </details>
             )}
           </>
