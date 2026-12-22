@@ -17,7 +17,10 @@ import {
   describirCruce,
   esGarantia,
   interpretarEvento,
+  interpretarReprogramacion,
   otraVisitaEnCurso,
+  puedeReprogramar,
+  type EntradaReprogramacion,
   pasoVisita,
   type EntradaEvento,
   type Visita,
@@ -46,7 +49,8 @@ export type EntradaLocal =
       firmaBase64: string;
     }
   | { tipo: "crear_evento"; evento: EntradaEvento }
-  | { tipo: "eliminar_evento"; visitaId: number };
+  | { tipo: "eliminar_evento"; visitaId: number }
+  | ({ tipo: "reprogramar_visita"; visitaId: number } & EntradaReprogramacion);
 
 export type Preparado =
   | {
@@ -224,6 +228,57 @@ export function preparar(
           telefono: entrada.telefono.trim(),
           firmaArchivoId: nuevoId(),
           fechaHoraFinReal: aTextoBase(ahora),
+        },
+      };
+    }
+    case "reprogramar_visita": {
+      const enCola = cola.find(
+        (i) => i.operacion.tipo === "reprogramar_visita" && i.operacion.visitaId === visita.id,
+      );
+      if (enCola) {
+        return { ok: true, yaEncolada: true, mensaje: "Reprogramaste la visita.", operacion: enCola.operacion };
+      }
+      if (!puedeReprogramar(visita)) {
+        return {
+          ok: false,
+          error:
+            visita.id < 0
+              ? "Esta visita todavía se está guardando. Espera a que se sincronice para volver a reprogramarla."
+              : "Solo puedes reprogramar una visita que todavía no has iniciado.",
+        };
+      }
+      const interpretado = interpretarReprogramacion(entrada, visita, ahora);
+      if (!interpretado.ok) return interpretado;
+      const cruces = conflictosEvento(
+        { recurrente: false, inicio: interpretado.inicio, fin: interpretado.fin, dias: [] },
+        visitas.filter((v) => v.estado && v.tecnico_id === tecnico.id && v.id !== visita.id),
+      );
+      if (cruces.length > 0) {
+        return {
+          ok: false,
+          error: "No se puede reprogramar en esa franja porque se cruza con estos eventos de tu agenda:",
+          cruces: cruces.map(describirCruce),
+        };
+      }
+      const minimo = visitas.reduce((m, v) => Math.min(m, v.id), 0);
+      return {
+        ok: true,
+        mensaje: "Reprogramaste la visita. Ya quedó con la nueva fecha en tu agenda.",
+        operacion: {
+          tipo: "reprogramar_visita",
+          visitaId: visita.id,
+          idLocal: minimo < 0 ? minimo - 1 : -1,
+          motivo: entrada.motivo.trim(),
+          observacion: entrada.observacion.trim(),
+          contenido: interpretado.contenido,
+          fecha: entrada.fecha,
+          horaInicio: entrada.horaInicio,
+          minutoInicio: entrada.minutoInicio,
+          horaFin: entrada.horaFin,
+          minutoFin: entrada.minutoFin,
+          inicio: aTextoBase(interpretado.inicio),
+          fin: aTextoBase(interpretado.fin),
+          fechaHoraCancelacion: aTextoBase(ahora),
         },
       };
     }

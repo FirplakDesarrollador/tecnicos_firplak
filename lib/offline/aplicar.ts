@@ -67,6 +67,54 @@ export function aplicarOperacion(snap: Instantanea, op: Operacion): Instantanea 
       visita.correo_persona_recibe = op.correo;
       visita.telefono_persona_recibe = op.telefono;
       break;
+    case "reprogramar_visita": {
+      const observacion = {
+        id: -Math.abs(op.idLocal),
+        created_at: op.fechaHoraCancelacion,
+        contenido: op.contenido,
+        documentos: [],
+        tipo: "motivo_cancelacion_visita",
+        display_name: null,
+      };
+      const detalle = visita.detalle_servicio
+        ? {
+            ...visita.detalle_servicio,
+            observaciones: [observacion, ...visita.detalle_servicio.observaciones.filter((o) => o.id !== observacion.id)],
+          }
+        : visita.detalle_servicio;
+      const nueva: Visita = {
+        ...visita,
+        id: op.idLocal,
+        estado: true,
+        reagendado: false,
+        ocurriendo: false,
+        nombre: "servicio",
+        fecha_hora_inicio: op.inicio,
+        fecha_hora_fin: op.fin,
+        fecha_hora_inicio_real: null,
+        fecha_hora_fin_real: null,
+        entrega_parcial: false,
+        created_at: op.fechaHoraCancelacion,
+        diagnostico_servicio: null,
+        documentos_diagnostico: null,
+        trabajo_realizado_servicio: null,
+        documentos_trabajo_realizado: null,
+        nombre_persona_recibe: null,
+        telefono_persona_recibe: null,
+        cedula_persona_recibe: null,
+        correo_persona_recibe: null,
+        detalle_servicio: detalle,
+      };
+      visita.estado = false;
+      visita.reagendado = true;
+      visita.ocurriendo = false;
+      visita.fecha_hora_inicio_real = op.fechaHoraCancelacion;
+      visita.fecha_hora_fin_real = op.fechaHoraCancelacion;
+      visita.detalle_servicio = detalle;
+      siguiente.visitas = siguiente.visitas.filter((v) => v.id !== op.idLocal);
+      siguiente.visitas.push(nueva);
+      break;
+    }
     default:
       break;
   }
@@ -139,6 +187,7 @@ export function idsPendientes(ops: Operacion[]): { toca: Set<number>; elimina: S
   const elimina = new Set<number>();
   for (const op of ops) {
     if (op.tipo === "eliminar_evento") elimina.add(op.visitaId);
+    if (op.tipo === "reprogramar_visita") toca.add(op.idLocal);
     toca.add(visitaDeOperacion(op));
   }
   return { toca, elimina };

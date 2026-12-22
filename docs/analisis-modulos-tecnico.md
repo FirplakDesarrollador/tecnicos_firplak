@@ -62,6 +62,7 @@ propias visitas, sin importar el rol. Los permisos de los botones siguen la tabl
 | **Finalizar** | con diagnóstico y trabajo | Habeas Data → formulario de cierre → firma: `INSERT firmas_digitales (firma_base64, nombre, cedula, correo, telefono, servicio, visita_id)` y luego `UPDATE Visitas SET estado=false, reagendado=false, fecha_hora_fin_real=ahora, ocurriendo=false, entrega_parcial WHERE servicio_id AND id` |
 | **Agregar evento** (bloquear espacio) | siempre, con internet | `INSERT Visitas (tecnico_id=yo, estado=true, recurrente, dia_recurrente, nombre, reagendado=false, personal=true, fecha_hora_inicio, fecha_hora_fin, ocurriendo=false, modified_by=yo)` |
 | **Eliminar evento personal** | tarjeta personal | `DELETE Visitas WHERE id` |
+| **Reprogramar visita** ("Cancelar visita" del detalle del servicio) | visita de servicio abierta y sin iniciar | `INSERT Comentarios (tipo='motivo_cancelacion_visita', contenido=motivo + observación + nueva fecha, visita_id, usuario_id=yo)`, luego `UPDATE Visitas SET reagendado=true, estado=false, ocurriendo=false, fecha_hora_inicio_real=fecha_hora_fin_real=ahora, modified_by=yo` y `INSERT Visitas (nombre='servicio', estado=true, mismo técnico y servicio, nueva franja de 1 a 8 h, modified_by=yo)` |
 
 Etiquetas sin botón: "Terminado" (cerrada), "Cancelado" (`reagendado = true`), "No se puede iniciar"
 (falta más de 2 h o hay otra visita en curso), "Pendiente por sincronizar" (modo sin conexión).

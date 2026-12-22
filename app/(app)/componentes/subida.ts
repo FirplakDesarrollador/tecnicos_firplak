@@ -2,6 +2,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { BUCKET_SERVICIOS, TAMANO_MAXIMO_ARCHIVO, rutaDocumento } from "@/lib/visitas";
 import { describirFalloSubida } from "@/lib/errores-subida";
+import { leerBytesArchivo, tipoContenido } from "@/lib/archivos";
 
 /** Fotos reducidas a 1280 × 720 como máximo, igual que FlutterFlow. */
 const ANCHO_MAXIMO = 1280;
@@ -41,8 +42,13 @@ export async function subirArchivos(
   try {
     for (const [i, archivo] of archivos.entries()) {
       const esImagen = archivo.type.startsWith("image/");
-      const cuerpo = esImagen ? await reducirImagen(archivo) : archivo;
-      if (cuerpo.size > TAMANO_MAXIMO_ARCHIVO) throw new Error(`"${archivo.name}" pesa más de 50 MB.`);
+      if (!esImagen && archivo.size > TAMANO_MAXIMO_ARCHIVO) throw new Error(`"${archivo.name}" pesa más de 50 MB.`);
+      const tipo = esImagen ? "image/jpeg" : tipoContenido(archivo.name, archivo.type);
+      // Bytes en memoria y cuerpo directo (no FormData): evita el 400 "No content provided" de iPhone.
+      const leido = await leerBytesArchivo(esImagen ? await reducirImagen(archivo) : archivo);
+      if (!leido.ok) throw new Error(`No se pudo leer "${archivo.name}" (llegó vacío). Vuelve a elegirlo desde la galería.`);
+      const cuerpo = leido.datos;
+      if (cuerpo.byteLength > TAMANO_MAXIMO_ARCHIVO) throw new Error(`"${archivo.name}" pesa más de 50 MB.`);
       const nombre = esImagen ? archivo.name.replace(/\.[^.]+$/, "") + ".jpg" : archivo.name;
       const ruta = rutaDocumento(consecutivo, nombre, {
         indice: archivos.length > 1 ? i : undefined,
@@ -50,7 +56,7 @@ export async function subirArchivos(
       });
       const { error } = await supabase.storage
         .from(BUCKET_SERVICIOS)
-        .upload(ruta, cuerpo, { contentType: esImagen ? "image/jpeg" : archivo.type || undefined, upsert: false });
+        .upload(ruta, cuerpo, { contentType: tipo, upsert: false });
       if (error) throw new Error(describirFalloSubida(archivo.name, error).error);
       subidos.push({ url: supabase.storage.from(BUCKET_SERVICIOS).getPublicUrl(ruta).data.publicUrl, nombre: archivo.name });
     }

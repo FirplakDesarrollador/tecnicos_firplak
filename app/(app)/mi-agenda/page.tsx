@@ -5,6 +5,7 @@ import { puedeEliminarEventos } from "@/lib/tecnico/roles";
 import { esGarantia } from "@/lib/visitas";
 import { CargandoTarjetas, SinAcceso } from "../componentes/estados";
 import { AgendaEnVivo } from "../componentes/agenda-en-vivo";
+import { AvisoAgenda } from "./aviso-agenda";
 import { Lock } from "lucide-react";
 import { Suspense } from "react";
 
@@ -72,6 +73,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/mi-agenda">[
 
   return (
     <>
+      <AvisoAgenda />
       <AgendaEnVivo
         tecnico={sesion.tecnico}
         visitasIniciales={visitas}

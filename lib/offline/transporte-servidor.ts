@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { BUCKET_SERVICIOS, rutaDocumento, TAMANO_MAXIMO_ARCHIVO } from "@/lib/visitas";
+import { leerBytesArchivo, tipoContenido } from "@/lib/archivos";
 import { describirFalloSubida, esArchivoYaExistente } from "@/lib/errores-subida";
 import {
   agregarDefecto,
@@ -11,6 +12,7 @@ import {
   guardarComentario,
   iniciarVisita,
   quitarDefecto,
+  reprogramarVisita,
   type ResultadoAccion,
 } from "@/app/(app)/mi-agenda/acciones";
 import { marcaEstable, type Operacion } from "./tipos";
@@ -105,6 +107,24 @@ export function crearTransporteServidor(): TransporteSync {
         return falloRed(error);
       }
     },
+    async reprogramarVisita(op) {
+      try {
+        return adaptar(
+          await reprogramarVisita({
+            visitaId: op.visitaId,
+            motivo: op.motivo,
+            observacion: op.observacion,
+            fecha: op.fecha,
+            horaInicio: op.horaInicio,
+            minutoInicio: op.minutoInicio,
+            horaFin: op.horaFin,
+            minutoFin: op.minutoFin,
+          }),
+        );
+      } catch (error) {
+        return falloRed(error);
+      }
+    },
     async eliminarEvento(visitaId) {
       try {
         return adaptar(await eliminarEvento(visitaId));
@@ -135,8 +155,19 @@ async function subir(entrada: EntradaSubida): Promise<ResultadoSubida> {
     // bucket servicios no tiene para los técnicos (403 RLS). La ruta es estable
     // por operación y archivo, así que si ya existe es el mismo archivo de un
     // intento anterior: se toma como subido. Es igual que la app FlutterFlow.
-    const { error } = await supabase.storage.from(BUCKET_SERVICIOS).upload(ruta, entrada.bytes, {
-      contentType: entrada.clase === "imagen" ? "image/jpeg" : entrada.tipo || undefined,
+    // Se sube el contenido como ArrayBuffer (cuerpo directo), no como Blob: con
+    // un Blob, storage-js arma un FormData y, si el archivo guardado en el
+    // iPhone quedó vacío, Storage responde 400 "No content provided".
+    const leido = await leerBytesArchivo(entrada.bytes);
+    if (!leido.ok) {
+      return {
+        ok: false,
+        error: `No se pudo subir "${entrada.nombre}": el archivo quedó vacío en este dispositivo (pasa en iPhone con videos guardados sin conexión). Quítalo de este cambio y vuelve a adjuntarlo desde la galería.`,
+        transitorio: false,
+      };
+    }
+    const { error } = await supabase.storage.from(BUCKET_SERVICIOS).upload(ruta, leido.datos, {
+      contentType: entrada.clase === "imagen" ? "image/jpeg" : tipoContenido(entrada.nombre, entrada.tipo),
       upsert: false,
     });
     if (error && !esArchivoYaExistente(error)) return { ok: false, ...describirFalloSubida(entrada.nombre, error) };

@@ -4,7 +4,7 @@
  * el avance (archivos que sí alcanzaron a subir).
  */
 import { rutaDocumento } from "@/lib/visitas";
-import { marcaEstable, idsArchivos, type ArchivoGuardado, type ItemCola, type Operacion } from "./tipos";
+import { marcaEstable, idsArchivos, visitaDeOperacion, type ArchivoGuardado, type ItemCola, type Operacion } from "./tipos";
 
 export type ResultadoPaso =
   | { ok: true; idRemoto?: number }
@@ -39,6 +39,14 @@ export interface TransporteSync {
   ): Promise<ResultadoPaso>;
   crearEvento(op: Extract<Operacion, { tipo: "crear_evento" }>): Promise<ResultadoPaso>;
   eliminarEvento(visitaId: number): Promise<ResultadoPaso>;
+  reprogramarVisita(op: Extract<Operacion, { tipo: "reprogramar_visita" }>): Promise<ResultadoPaso>;
+}
+
+type Fallo = { ok: false; error: string; transitorio: boolean; archivoId?: string };
+
+/** Visitas que toca una operación: si una falla sin remedio, las siguientes de esas visitas esperan. */
+export function visitasDe(op: Operacion): number[] {
+  return op.tipo === "reprogramar_visita" ? [op.visitaId, op.idLocal] : [visitaDeOperacion(op)];
 }
 
 export type ExtraCompletado = { idRemoto?: number; urls?: string[] };
@@ -59,11 +67,21 @@ export async function sincronizarCola(opts: {
 }): Promise<InformeSync> {
   const completados: InformeSync["completados"] = [];
   const mapa = { ...opts.mapaEventos };
+  // Un error que no se arregla reintentando (p. ej. un video vacío) ya no
+  // detiene toda la cola: solo esperan los cambios de esa misma visita.
+  const bloqueadas = new Set<number>();
+  let primerError: string | null = null;
 
   for (const original of opts.items) {
     if (!opts.enLinea()) {
-      return { completados, error: "Sin conexión. Los cambios siguen en este dispositivo.", transitorio: true };
+      return {
+        completados,
+        error: primerError ?? "Sin conexión. Los cambios siguen en este dispositivo.",
+        transitorio: primerError === null,
+      };
     }
+    const visitas = visitasDe(original.operacion);
+    if (visitas.some((v) => bloqueadas.has(v))) continue;
     let item = original;
     const resultado = await ejecutar(item, opts, mapa, (siguiente) => {
       item = siguiente;
@@ -73,9 +91,16 @@ export async function sincronizarCola(opts: {
         ...item,
         intentos: item.intentos + 1,
         ultimoError: resultado.error,
+        bloqueado: !resultado.transitorio,
+        archivoFallido: resultado.archivoId ?? null,
       };
       await opts.guardarItem(fallido);
-      return { completados, error: resultado.error, transitorio: resultado.transitorio };
+      if (resultado.transitorio) {
+        return { completados, error: primerError ?? resultado.error, transitorio: primerError === null };
+      }
+      primerError ??= resultado.error;
+      for (const v of visitas) bloqueadas.add(v);
+      continue;
     }
     if (item.operacion.tipo === "crear_evento" && resultado.extra.idRemoto) {
       mapa[item.operacion.clave] = resultado.extra.idRemoto;
@@ -88,7 +113,7 @@ export async function sincronizarCola(opts: {
     }
     completados.push({ item, extra: resultado.extra });
   }
-  return { completados, error: null, transitorio: false };
+  return { completados, error: primerError, transitorio: false };
 }
 
 async function ejecutar(
@@ -101,7 +126,7 @@ async function ejecutar(
   },
   mapa: Record<string, number>,
   actualizar: (item: ItemCola) => void,
-): Promise<{ ok: true; extra: ExtraCompletado } | { ok: false; error: string; transitorio: boolean }> {
+): Promise<{ ok: true; extra: ExtraCompletado } | Fallo> {
   const op = item.operacion;
   switch (op.tipo) {
     case "iniciar_visita":
@@ -141,6 +166,17 @@ async function ejecutar(
       }
       return adaptar(await opts.transporte.eliminarEvento(id));
     }
+    case "reprogramar_visita": {
+      if (item.avance.visitaIdRemota) return { ok: true, extra: { idRemoto: item.avance.visitaIdRemota } };
+      const paso = await opts.transporte.reprogramarVisita(op);
+      if (!paso.ok) return paso;
+      if (paso.idRemoto) {
+        const conAvance: ItemCola = { ...item, avance: { ...item.avance, visitaIdRemota: paso.idRemoto }, ultimoError: null };
+        await opts.guardarItem(conAvance);
+        actualizar(conAvance);
+      }
+      return { ok: true, extra: { idRemoto: paso.idRemoto } };
+    }
     default:
       return { ok: false, error: "Operación no reconocida.", transitorio: false };
   }
@@ -155,7 +191,7 @@ async function subirYComentar(
     guardarItem: (item: ItemCola) => Promise<void>;
   },
   actualizar: (item: ItemCola) => void,
-): Promise<{ ok: true; extra: ExtraCompletado } | { ok: false; error: string; transitorio: boolean }> {
+): Promise<{ ok: true; extra: ExtraCompletado } | Fallo> {
   const subidos = [...(item.avance.archivosSubidos ?? [])];
   for (const [indice, archivo] of op.archivos.entries()) {
     const previo = subidos.find((s) => s.archivoId === archivo.id);
@@ -166,6 +202,7 @@ async function subirYComentar(
         ok: false,
         error: `Falta el archivo "${archivo.nombre}" en este dispositivo.`,
         transitorio: false,
+        archivoId: archivo.id,
       };
     }
     const subida = await opts.transporte.subirArchivo({
@@ -177,7 +214,7 @@ async function subirYComentar(
       marcaMicros: marcaEstable(item.id, archivo.id),
       indice: op.archivos.length > 1 ? indice : undefined,
     });
-    if (!subida.ok) return subida;
+    if (!subida.ok) return { ...subida, archivoId: subida.transitorio ? undefined : archivo.id };
     subidos.push({ archivoId: archivo.id, url: subida.url });
     const conAvance: ItemCola = { ...item, avance: { ...item.avance, archivosSubidos: subidos }, ultimoError: null };
     await opts.guardarItem(conAvance);

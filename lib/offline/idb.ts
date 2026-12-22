@@ -1,6 +1,8 @@
 /**
  * IndexedDB de Técnicos Firplak. Sobrevive recargas y cierres del navegador.
- * Los archivos (fotos, videos, PDF y firmas) se guardan como Blob.
+ * Los archivos (fotos, videos, PDF y firmas) se guardan como ArrayBuffer: un
+ * Blob o File guardado en IndexedDB de iPhone puede leerse vacío más tarde
+ * (Storage respondía 400 "No content provided" con los videos .MOV).
  */
 import type { AlmacenOffline } from "./almacen";
 import {
@@ -44,16 +46,20 @@ export function crearAlmacenIdb(): AlmacenOffline {
       transaccion(["cola"], "readwrite", (tx) => {
         tx.objectStore("cola").delete(id);
       }),
-    guardarArchivo: async (archivo) =>
-      transaccion(["archivos"], "readwrite", (tx) => {
-        tx.objectStore("archivos").put(archivo);
-      }),
+    guardarArchivo: async (archivo) => {
+      const fila = await aFila(archivo);
+      await transaccion(["archivos"], "readwrite", (tx) => {
+        tx.objectStore("archivos").put(fila);
+      });
+    },
     leerArchivo: async (id) =>
-      transaccion(["archivos"], "readonly", (tx) => pedir<ArchivoGuardado | undefined>(tx.objectStore("archivos").get(id))).then(
-        (archivo) => archivo ?? null,
+      transaccion(["archivos"], "readonly", (tx) => pedir<FilaArchivo | undefined>(tx.objectStore("archivos").get(id))).then(
+        (fila) => (fila ? deFila(fila) : null),
       ),
     listarArchivos: async () =>
-      transaccion(["archivos"], "readonly", (tx) => pedir<ArchivoGuardado[]>(tx.objectStore("archivos").getAll())),
+      transaccion(["archivos"], "readonly", (tx) => pedir<FilaArchivo[]>(tx.objectStore("archivos").getAll())).then(
+        (filas) => filas.map(deFila),
+      ),
     eliminarArchivo: async (id) =>
       transaccion(["archivos"], "readwrite", (tx) => {
         tx.objectStore("archivos").delete(id);
@@ -106,7 +112,21 @@ async function reemplazarInstantanea(snap: Instantanea): Promise<void> {
   });
 }
 
+/** Como se guarda un archivo: los bytes en un ArrayBuffer (filas viejas pueden traer `blob`). */
+type FilaArchivo = Omit<ArchivoGuardado, "blob"> & { datos?: ArrayBuffer; blob?: Blob };
+
+async function aFila(archivo: ArchivoGuardado): Promise<FilaArchivo> {
+  const { blob, ...resto } = archivo;
+  return { ...resto, datos: await blob.arrayBuffer() };
+}
+
+function deFila(fila: FilaArchivo): ArchivoGuardado {
+  const { datos, blob, ...resto } = fila;
+  return { ...resto, blob: datos ? new Blob([datos], { type: fila.tipo }) : (blob ?? new Blob([], { type: fila.tipo })) };
+}
+
 async function aplicarYEncolar(snap: Instantanea, item: ItemCola, archivos: ArchivoGuardado[]): Promise<void> {
+  const filas = await Promise.all(archivos.map(aFila));
   await transaccion(
     ["visitas", "defectosVisita", "firmas", "clavesEvento", "cola", "archivos"],
     "readwrite",
@@ -130,7 +150,7 @@ async function aplicarYEncolar(snap: Instantanea, item: ItemCola, archivos: Arch
         clave,
       }));
       tx.objectStore("cola").put(item);
-      for (const archivo of archivos) tx.objectStore("archivos").put(archivo);
+      for (const fila of filas) tx.objectStore("archivos").put(fila);
     },
   );
 }

@@ -196,6 +196,15 @@ async function alCompletar(
         }
       }
     }
+    if (item.operacion.tipo === "reprogramar_visita" && extra.idRemoto) {
+      const idLocal = item.operacion.idLocal;
+      const idRemoto = extra.idRemoto;
+      const yaEsta = snap.visitas.some((visita) => visita.id === idRemoto);
+      snap.visitas = yaEsta
+        ? snap.visitas.filter((visita) => visita.id !== idLocal)
+        : snap.visitas.map((visita) => (visita.id === idLocal ? { ...visita, id: idRemoto } : visita));
+      cambio = true;
+    }
     if (item.operacion.tipo === "guardar_comentario" && extra.urls) {
       const op = item.operacion;
       const urls = extra.urls;
@@ -212,6 +221,45 @@ async function alCompletar(
   }
   for (const id of archivosDe(item.operacion)) await almacen.eliminarArchivo(id);
   await almacen.eliminarItem(item.id);
+}
+
+/**
+ * Quita de la cola un cambio que no se puede subir (por ejemplo, un video que
+ * quedó vacío en el iPhone), para que no siga bloqueando. Lo que ese cambio
+ * había puesto en la copia local se corrige con la próxima carga del servidor.
+ */
+export function descartarItem(almacen: AlmacenOffline, itemId: string): Promise<boolean> {
+  return enSerie(async () => {
+    const item = (await almacen.listarCola()).find((i) => i.id === itemId);
+    if (!item) return false;
+    await almacen.eliminarItem(item.id);
+    for (const id of idsArchivos(item.operacion)) await almacen.eliminarArchivo(id);
+    await almacen.guardarMeta("ultimaIntegracion", null);
+    return true;
+  });
+}
+
+/** Quita del comentario el archivo que el servidor rechazó y deja el resto listo para reintentar. */
+export function quitarArchivoFallido(almacen: AlmacenOffline, itemId: string): Promise<boolean> {
+  return enSerie(async () => {
+    const item = (await almacen.listarCola()).find((i) => i.id === itemId);
+    if (!item || item.operacion.tipo !== "guardar_comentario" || !item.archivoFallido) return false;
+    const archivoId = item.archivoFallido;
+    const operacion = { ...item.operacion, archivos: item.operacion.archivos.filter((a) => a.id !== archivoId) };
+    await almacen.guardarItem({
+      ...item,
+      operacion,
+      avance: {
+        ...item.avance,
+        archivosSubidos: (item.avance.archivosSubidos ?? []).filter((s) => s.archivoId !== archivoId),
+      },
+      ultimoError: null,
+      bloqueado: false,
+      archivoFallido: null,
+    });
+    await almacen.eliminarArchivo(archivoId);
+    return true;
+  });
 }
 
 export async function guardarAdjunto(

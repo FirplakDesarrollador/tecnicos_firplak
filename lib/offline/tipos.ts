@@ -75,12 +75,33 @@ export type Operacion =
       inicio: string;
       fin: string;
     }
-  | { tipo: "eliminar_evento"; visitaId: number; claveCreacion: string | null };
+  | { tipo: "eliminar_evento"; visitaId: number; claveCreacion: string | null }
+  | {
+      tipo: "reprogramar_visita";
+      visitaId: number;
+      /** Id negativo de la visita nueva mientras no exista en Supabase. */
+      idLocal: number;
+      motivo: string;
+      observacion: string;
+      /** Texto del comentario motivo_cancelacion_visita. */
+      contenido: string;
+      fecha: string;
+      horaInicio: number;
+      minutoInicio: number;
+      horaFin: number;
+      minutoFin: number;
+      inicio: string;
+      fin: string;
+      /** Hora de pared de Bogotá en que se canceló la visita anterior. */
+      fechaHoraCancelacion: string;
+    };
 
 /** Lo que ya se logró subir de una operación, para no repetirlo si se corta la red. */
 export type Avance = {
   archivosSubidos?: { archivoId: string; url: string }[];
   eventoIdRemoto?: number;
+  /** Id en Supabase de la visita nueva de una reprogramación. */
+  visitaIdRemota?: number;
 };
 
 export type ItemCola = {
@@ -89,6 +110,10 @@ export type ItemCola = {
   creadoEn: number;
   intentos: number;
   ultimoError: string | null;
+  /** Error que no se arregla reintentando: la cola sigue con las demás visitas. */
+  bloqueado?: boolean;
+  /** Archivo que el servidor rechazó, para poder quitarlo y enviar el resto. */
+  archivoFallido?: string | null;
   avance: Avance;
   operacion: Operacion;
 };

@@ -5,14 +5,22 @@
  * hay red, se suben a Supabase en orden.
  */
 import type { ResultadoAccion } from "@/app/(app)/mi-agenda/acciones";
-import type { EntradaEvento } from "@/lib/visitas";
+import type { EntradaEvento, EntradaReprogramacion } from "@/lib/visitas";
 import { leerContextoOffline } from "./acciones-servidor";
 import { crearAlmacenIdb } from "./idb";
-import { asegurarUsuario, correrSincronizacion, encolarEntrada, guardarAdjunto, limpiarHuerfanos } from "./motor";
+import {
+  asegurarUsuario,
+  correrSincronizacion,
+  descartarItem,
+  encolarEntrada,
+  guardarAdjunto,
+  limpiarHuerfanos,
+  quitarArchivoFallido,
+} from "./motor";
 import { fijarEstadoSync, notificarDatos, type FaseSync } from "./estado";
 import { nombreCachePaginas } from "./politica-cache";
 import { crearTransporteServidor } from "./transporte-servidor";
-import type { ClaseArchivo, ReferenciaArchivo, SesionLocal, TecnicoLocal } from "./tipos";
+import type { ClaseArchivo, ItemCola, ReferenciaArchivo, SesionLocal, TecnicoLocal } from "./tipos";
 
 const almacen = crearAlmacenIdb();
 const transporte = crearTransporteServidor();
@@ -153,6 +161,31 @@ export function finalizarVisitaLocal(entrada: {
 
 export function crearEventoLocal(evento: EntradaEvento): Promise<ResultadoAccion> {
   return ejecutar({ tipo: "crear_evento", evento });
+}
+
+export function reprogramarVisitaLocal(
+  entrada: { visitaId: number } & EntradaReprogramacion,
+): Promise<ResultadoAccion> {
+  return ejecutar({ tipo: "reprogramar_visita", ...entrada });
+}
+
+/** Cambios de la cola que fallaron, para mostrarlos con sus opciones. */
+export async function listarFallidos(): Promise<ItemCola[]> {
+  return (await almacen.listarCola()).filter((item) => item.ultimoError);
+}
+
+/** Quita el archivo rechazado de un comentario y reintenta subir el resto. */
+export async function quitarArchivoFallidoLocal(itemId: string): Promise<void> {
+  await quitarArchivoFallido(almacen, itemId);
+  await publicarEstado();
+  void sincronizarAhora();
+}
+
+/** Descarta un cambio que no se puede subir y sigue con los demás. */
+export async function descartarCambioLocal(itemId: string): Promise<void> {
+  await descartarItem(almacen, itemId);
+  await publicarEstado();
+  void sincronizarAhora();
 }
 
 export function eliminarEventoLocal(visitaId: number): Promise<ResultadoAccion> {

@@ -318,7 +318,7 @@ describe("fusión con el servidor", () => {
 });
 
 describe("sincronización", () => {
-  function transporte(opciones: { fallarArchivo?: string; fallarTrasComentario?: boolean } = {}) {
+  function transporte(opciones: { fallarArchivo?: string; fallarTrasComentario?: boolean; archivoVacio?: string } = {}) {
     const llamadas: string[] = [];
     let comentarios = 0;
     const t: TransporteSync = {
@@ -328,6 +328,9 @@ describe("sincronización", () => {
       },
       async subirArchivo(entrada) {
         llamadas.push(`subir:${entrada.nombre}`);
+        if (opciones.archivoVacio === entrada.nombre) {
+          return { ok: false, error: `No se pudo subir "${entrada.nombre}": el archivo quedó vacío.`, transitorio: false };
+        }
         if (opciones.fallarArchivo === entrada.nombre && llamadas.filter((c) => c === `subir:${entrada.nombre}`).length === 1) {
           return { ok: false, error: "Se cortó la red al subir.", transitorio: true };
         }
@@ -361,6 +364,10 @@ describe("sincronización", () => {
       async eliminarEvento(id) {
         llamadas.push(`eliminar:${id}`);
         return { ok: true };
+      },
+      async reprogramarVisita(op) {
+        llamadas.push(`reprogramar:${op.visitaId}:${op.inicio}`);
+        return { ok: true, idRemoto: 900 };
       },
     };
     return { t, llamadas, get comentarios() { return comentarios; } };
@@ -639,5 +646,134 @@ describe("aplicar puro", () => {
     });
     expect(snap.visitas[0].ocurriendo).toBe(false);
     expect(siguiente.visitas[0].ocurriendo).toBe(true);
+  });
+});
+
+describe("reprogramar visita y archivos que no suben", () => {
+  const entradaBase = {
+    motivo: "El cliente pidió cambiar la fecha",
+    observacion: "El cliente viaja y pidió adelantar la visita.",
+    fecha: "2026-12-19",
+    horaInicio: 10,
+    minutoInicio: 0,
+    horaFin: 12,
+    minutoFin: 0,
+  };
+  const futura = () =>
+    visita({ id: 5, fecha_hora_inicio: "2026-12-21T10:00:00.000", fecha_hora_fin: "2026-12-21T12:00:00.000" });
+
+  function red() {
+    const llamadas: string[] = [];
+    const t: TransporteSync = {
+      iniciarVisita: async () => ({ ok: true }),
+      subirArchivo: async (e) => {
+        llamadas.push(`subir:${e.nombre}`);
+        return e.nombre === "video.MOV"
+          ? { ok: false, error: "quedó vacío", transitorio: false }
+          : { ok: true, url: `https://x/${e.nombre}` };
+      },
+      guardarComentario: async (op, docs) => {
+        llamadas.push(`comentario:${op.visitaId}:${docs.length}`);
+        return { ok: true };
+      },
+      agregarDefecto: async () => ({ ok: true }),
+      quitarDefecto: async () => ({ ok: true }),
+      finalizarVisita: async () => ({ ok: true }),
+      crearEvento: async () => ({ ok: true, idRemoto: 1 }),
+      eliminarEvento: async () => ({ ok: true }),
+      reprogramarVisita: async (op) => {
+        llamadas.push(`reprogramar:${op.visitaId}`);
+        return { ok: true, idRemoto: 900 };
+      },
+    };
+    return { t, llamadas };
+  }
+
+  it("cancela la visita local, crea la nueva con id local y al sincronizar toma el id del servidor", async () => {
+    const almacen = crearAlmacenMemoria();
+    await almacen.guardarSesion({ usuarioAuthId: "user-1", tecnico, guardadoEn: 1 });
+    await almacen.reemplazarInstantanea({ ...instantaneaVacia(10), visitas: [futura()] });
+    const r = await encolarEntrada(almacen, { tipo: "reprogramar_visita", visitaId: 5, ...entradaBase }, tecnico, {
+      ahora: AHORA,
+      nuevoId: ids(),
+    });
+    expect(r.ok).toBe(true);
+    let snap = await almacen.leerInstantanea(10);
+    const vieja = snap.visitas.find((v) => v.id === 5)!;
+    expect(vieja.estado).toBe(false);
+    expect(vieja.reagendado).toBe(true);
+    const nueva = snap.visitas.find((v) => v.id < 0)!;
+    expect(nueva.estado).toBe(true);
+    expect(nueva.fecha_hora_inicio).toBe("2026-12-19T10:00:00.000");
+    expect(nueva.servicio_id).toBe(100);
+
+    const repetida = await encolarEntrada(almacen, { tipo: "reprogramar_visita", visitaId: 5, ...entradaBase }, tecnico, { ahora: AHORA });
+    expect(repetida.ok).toBe(true);
+    expect(await almacen.listarCola()).toHaveLength(1);
+
+    const { t, llamadas } = red();
+    const informe = await correrSincronizacion(almacen, t, () => true);
+    expect(informe.error).toBeNull();
+    expect(llamadas).toEqual(["reprogramar:5"]);
+    snap = await almacen.leerInstantanea(10);
+    expect(snap.visitas.some((v) => v.id < 0)).toBe(false);
+    expect(snap.visitas.find((v) => v.id === 900)?.fecha_hora_inicio).toBe("2026-12-19T10:00:00.000");
+  });
+
+  it("no deja reprogramar una visita iniciada, en el pasado ni cruzada con otra", async () => {
+    const almacen = crearAlmacenMemoria();
+    await almacen.guardarSesion({ usuarioAuthId: "user-1", tecnico, guardadoEn: 1 });
+    const otra = visita({ id: 6, servicio_id: 101, fecha_hora_inicio: "2026-12-19T11:00:00.000", fecha_hora_fin: "2026-12-19T13:00:00.000" });
+    const iniciada = visita({ id: 7, fecha_hora_inicio: "2026-12-21T10:00:00.000", fecha_hora_fin: "2026-12-21T12:00:00.000", fecha_hora_inicio_real: "2026-12-17T09:00:00.000", ocurriendo: true });
+    await almacen.reemplazarInstantanea({ ...instantaneaVacia(10), visitas: [futura(), otra, iniciada] });
+    const cruce = await encolarEntrada(almacen, { tipo: "reprogramar_visita", visitaId: 5, ...entradaBase }, tecnico, { ahora: AHORA });
+    expect(cruce.ok).toBe(false);
+    if (!cruce.ok) expect(cruce.cruces?.length).toBe(1);
+    const pasado = await encolarEntrada(almacen, { tipo: "reprogramar_visita", visitaId: 5, ...entradaBase, fecha: "2026-12-16" }, tecnico, { ahora: AHORA });
+    expect(pasado.ok).toBe(false);
+    const enCurso = await encolarEntrada(almacen, { tipo: "reprogramar_visita", visitaId: 7, ...entradaBase, fecha: "2026-12-22" }, tecnico, { ahora: AHORA });
+    expect(enCurso.ok).toBe(false);
+    expect(await almacen.listarCola()).toHaveLength(0);
+  });
+
+  it("un archivo que el servidor rechaza no detiene los cambios de otras visitas y se puede quitar", async () => {
+    const almacen = crearAlmacenMemoria();
+    await almacen.guardarSesion({ usuarioAuthId: "user-1", tecnico, guardadoEn: 1 });
+    const v1 = visita({ id: 1, fecha_hora_inicio_real: "2026-12-17T08:00:00.000", ocurriendo: true });
+    await almacen.reemplazarInstantanea({ ...instantaneaVacia(10), visitas: [v1, futura()] });
+    await almacen.guardarArchivo({ id: "mov", nombre: "video.MOV", tipo: "video/quicktime", clase: "video", blob: new Blob([]), creadoEn: AHORA });
+    await almacen.guardarArchivo({ id: "foto", nombre: "foto.jpg", tipo: "image/jpeg", clase: "imagen", blob: new Blob(["x"]), creadoEn: AHORA });
+    await encolarEntrada(
+      almacen,
+      {
+        tipo: "guardar_comentario",
+        visitaId: 1,
+        tipoComentario: "diagnostico_servicio",
+        contenido: "Diagnóstico con un video del iPhone y una foto del mueble.",
+        archivos: [
+          { id: "mov", nombre: "video.MOV", tipo: "video/quicktime", clase: "video" },
+          { id: "foto", nombre: "foto.jpg", tipo: "image/jpeg", clase: "imagen" },
+        ],
+      },
+      tecnico,
+      { ahora: AHORA, nuevoId: ids() },
+    );
+    await encolarEntrada(almacen, { tipo: "reprogramar_visita", visitaId: 5, ...entradaBase }, tecnico, { ahora: AHORA, nuevoId: () => "op-2" });
+
+    const { t, llamadas } = red();
+    const informe = await correrSincronizacion(almacen, t, () => true);
+    expect(informe.error).toContain("vacío");
+    expect(llamadas).toEqual(["subir:video.MOV", "reprogramar:5"]);
+    const cola = await almacen.listarCola();
+    expect(cola).toHaveLength(1);
+    expect(cola[0].bloqueado).toBe(true);
+    expect(cola[0].archivoFallido).toBe("mov");
+
+    const { quitarArchivoFallido } = await import("./motor");
+    expect(await quitarArchivoFallido(almacen, cola[0].id)).toBe(true);
+    const segundo = await correrSincronizacion(almacen, t, () => true);
+    expect(segundo.error).toBeNull();
+    expect(segundo.pendientes).toBe(0);
+    expect(llamadas.slice(2)).toEqual(["subir:foto.jpg", "comentario:1:1"]);
   });
 });

@@ -523,3 +523,100 @@ export function nombreTipoServicio(tipo: string | null | undefined): string {
     .replace(/\blogistica\b/g, "logística");
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
+
+/* ---------------- Reprogramar una visita (como "Cancelar visita" de FlutterFlow) ---------------- */
+
+/**
+ * Motivos que el técnico elige al reprogramar. FlutterFlow solo pedía el
+ * motivo como texto libre (comentario `motivo_cancelacion_visita`); aquí el
+ * motivo elegido abre el texto y la observación lo completa.
+ */
+export const MOTIVOS_REPROGRAMACION = [
+  "El cliente pidió cambiar la fecha",
+  "El cliente no puede atender",
+  "El sitio no está listo",
+  "Falta material o repuesto",
+  "Cruce con otro servicio",
+  "Otro motivo",
+] as const;
+
+export const MINIMO_OBSERVACION_REPROGRAMACION = 10;
+export const MAXIMO_OBSERVACION_REPROGRAMACION = 500;
+/** Duración de la franja: de 1 a 8 horas, como `disponible_card` de FlutterFlow. */
+export const DURACION_MINIMA_MS = 60 * 60 * 1000;
+export const DURACION_MAXIMA_MS = 8 * 60 * 60 * 1000;
+
+/** Visita de servicio abierta que todavía no se ha iniciado. */
+export function puedeReprogramar(v: Visita): boolean {
+  return (
+    v.id > 0 &&
+    !v.personal &&
+    v.servicio_id !== null &&
+    v.estado &&
+    !v.ocurriendo &&
+    vacio(v.fecha_hora_inicio_real) &&
+    v.nombre !== "Preagendado" &&
+    !vacio(v.fecha_hora_inicio)
+  );
+}
+
+export type EntradaReprogramacion = {
+  motivo: string;
+  observacion: string;
+  fecha: string;
+  horaInicio: number;
+  minutoInicio: number;
+  horaFin: number;
+  minutoFin: number;
+};
+
+/** Texto del comentario `motivo_cancelacion_visita` que queda en Observaciones. */
+export function contenidoReprogramacion(motivo: string, observacion: string, inicio: number, fin: number): string {
+  const obs = observacion.trim().replace(/\s+/g, " ").replace(/[.\s]+$/, "");
+  return `Visita reprogramada. Motivo: ${motivo}. ${obs}. Nueva fecha acordada con el cliente: ${formatearFecha(inicio)}, de ${formatearHora(inicio)} a ${formatearHora(fin)}.`;
+}
+
+/** Valida el formulario de reprogramación y devuelve la nueva franja en hora de Bogotá. */
+export function interpretarReprogramacion(
+  entrada: EntradaReprogramacion,
+  visita: Pick<Visita, "fecha_hora_inicio" | "fecha_hora_fin">,
+  ahora: number,
+): { ok: true; inicio: number; fin: number; contenido: string } | { ok: false; error: string } {
+  const motivo = (entrada.motivo ?? "").trim();
+  if (!(MOTIVOS_REPROGRAMACION as readonly string[]).includes(motivo)) {
+    return { ok: false, error: "Elige el motivo de la reprogramación." };
+  }
+  const observacion = (entrada.observacion ?? "").trim();
+  if (observacion.length < MINIMO_OBSERVACION_REPROGRAMACION) {
+    return {
+      ok: false,
+      error: `Cuenta qué pasó con el cliente: escribe al menos ${MINIMO_OBSERVACION_REPROGRAMACION} caracteres.`,
+    };
+  }
+  if (observacion.length > MAXIMO_OBSERVACION_REPROGRAMACION) {
+    return { ok: false, error: `La observación no puede pasar de ${MAXIMO_OBSERVACION_REPROGRAMACION} caracteres.` };
+  }
+  const dia = leerFechaISO(entrada.fecha);
+  if (dia === null) return { ok: false, error: "Elige la nueva fecha de la visita." };
+  const horaValida = (h: number) => (HORAS_EVENTO as number[]).includes(h);
+  const minutoValido = (m: number) => (MINUTOS_EVENTO as readonly number[]).includes(m);
+  if (
+    !horaValida(entrada.horaInicio) ||
+    !horaValida(entrada.horaFin) ||
+    !minutoValido(entrada.minutoInicio) ||
+    !minutoValido(entrada.minutoFin)
+  ) {
+    return { ok: false, error: "Elige la hora de inicio y de fin." };
+  }
+  const inicio = dia + (entrada.horaInicio * 60 + entrada.minutoInicio) * 60_000;
+  const fin = dia + (entrada.horaFin * 60 + entrada.minutoFin) * 60_000;
+  if (fin <= inicio) return { ok: false, error: "La hora de fin debe ser después de la hora de inicio." };
+  if (fin - inicio < DURACION_MINIMA_MS || fin - inicio > DURACION_MAXIMA_MS) {
+    return { ok: false, error: "La visita debe durar entre 1 y 8 horas." };
+  }
+  if (inicio <= ahora) return { ok: false, error: "La nueva fecha y hora deben ser posteriores a este momento." };
+  if (aMarca(visita.fecha_hora_inicio) === inicio && aMarca(visita.fecha_hora_fin) === fin) {
+    return { ok: false, error: "Elige una fecha u hora distinta a la que ya tiene la visita." };
+  }
+  return { ok: true, inicio, fin, contenido: contenidoReprogramacion(motivo, observacion, inicio, fin) };
+}

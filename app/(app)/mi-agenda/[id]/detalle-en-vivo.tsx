@@ -8,12 +8,13 @@ import { integrarDetalle } from "@/lib/offline/motor";
 import { notificarDatos, suscribirSync } from "@/lib/offline/estado";
 import type { DefectoLocal, TecnicoLocal } from "@/lib/offline/tipos";
 import { puedeGestionarVisitas } from "@/lib/tecnico/roles";
-import { esGarantia, otraVisitaEnCurso, pasoVisita, type Visita } from "@/lib/visitas";
+import { esGarantia, otraVisitaEnCurso, pasoVisita, puedeReprogramar, type Visita } from "@/lib/visitas";
 import { CabeceraVisita, InformacionVisita, textoNoDisponible } from "../../componentes/detalle-visita";
 import { AvisoError } from "../../componentes/estados";
 import { FlujoCierre } from "./flujo-cierre";
 import { FormularioComentario } from "./formulario-comentario";
 import { IniciarVisita } from "./iniciar-visita";
+import { ReprogramarVisita } from "./reprogramar-visita";
 import { SeccionCalidad } from "./seccion-calidad";
 
 export function DetalleEnVivo({
@@ -146,6 +147,11 @@ export function DetalleEnVivo({
                 <Clock size={18} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0 text-sage-700" />
                 {textoNoDisponible(visita, otraEnCurso)}
               </p>
+            </PanelPaso>
+          )}
+          {(paso === "iniciar" || paso === "no_disponible") && puedeReprogramar(visita) && (
+            <PanelPaso titulo="Reprogramar visita">
+              <ReprogramarVisita key={visita.id} visita={visita} />
             </PanelPaso>
           )}
           {paso === "diagnostico" && (

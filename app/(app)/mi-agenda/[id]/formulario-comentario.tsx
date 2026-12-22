@@ -23,6 +23,7 @@ import { MINIMO_COMENTARIO, validarComentario } from "@/lib/validaciones";
 import { TAMANO_MAXIMO_ARCHIVO, tipoDocumento } from "@/lib/visitas";
 import type { TipoComentario } from "../acciones";
 import { reducirImagen } from "../../componentes/subida";
+import { copiarEnMemoria, tipoContenido } from "@/lib/archivos";
 
 const TEXTOS: Record<TipoComentario, { titulo: string; ayuda: string; boton: string }> = {
   diagnostico_servicio: {
@@ -70,14 +71,23 @@ export function FormularioComentario({
     try {
       const lista = Array.from(archivos);
       for (const archivo of lista) {
-        const cuerpo = clase === "imagen" ? await reducirImagen(archivo) : archivo;
+        if (archivo.size > TAMANO_MAXIMO_ARCHIVO && clase !== "imagen") {
+          throw new Error(`"${archivo.name}" pesa más de 50 MB. Graba un video más corto (unos 30 segundos).`);
+        }
+        const tipoArchivo = clase === "imagen" ? "image/jpeg" : tipoContenido(archivo.name, archivo.type);
+        // Los bytes se copian a memoria ya: en iPhone el File de la galería
+        // apunta a una copia temporal que después puede leerse vacía.
+        const cuerpo = clase === "imagen" ? await reducirImagen(archivo) : await copiarEnMemoria(archivo, tipoArchivo);
+        if (!cuerpo || cuerpo.size === 0) {
+          throw new Error(`No se pudo leer "${archivo.name}" (llegó vacío). Vuelve a elegirlo desde la galería.`);
+        }
         if (cuerpo.size > TAMANO_MAXIMO_ARCHIVO) {
           throw new Error(`"${archivo.name}" pesa más de 50 MB. Graba un video más corto (unos 30 segundos).`);
         }
         const nombre = clase === "imagen" ? archivo.name.replace(/\.[^.]+$/, "") + ".jpg" : archivo.name;
         const guardado = await adjuntarArchivoLocal({
           nombre,
-          tipo: clase === "imagen" ? "image/jpeg" : archivo.type || "application/octet-stream",
+          tipo: tipoArchivo,
           clase,
           blob: cuerpo,
         });

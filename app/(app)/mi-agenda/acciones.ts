@@ -34,7 +34,9 @@ import {
   describirCruce,
   esGarantia,
   interpretarEvento,
+  interpretarReprogramacion,
   otraVisitaEnCurso,
+  puedeReprogramar,
   pasoVisita,
   urlDocumentoValida,
   vacio,
@@ -508,4 +510,202 @@ export async function eliminarEvento(visitaId: number): Promise<ResultadoAccion>
 
   refrescar();
   return { ok: true, mensaje: "Eliminaste el evento de tu agenda." };
+}
+
+/* ---------------- Reprogramar visita ---------------- */
+
+const MENSAJE_REPROGRAMADA = "Reprogramaste la visita. Ya quedó con la nueva fecha en tu agenda.";
+
+/**
+ * "Cancelar visita" del detalle del servicio en FlutterFlow, con la nueva fecha
+ * acordada con el cliente. Escribe lo mismo que la app vieja, en el mismo orden:
+ *  1. INSERT Comentarios (tipo 'motivo_cancelacion_visita', visita_id = la visita cancelada).
+ *  2. UPDATE Visitas SET reagendado = true, estado = false, ocurriendo = false,
+ *     fecha_hora_inicio_real = fecha_hora_fin_real = ahora, modified_by = yo.
+ *  3. INSERT Visitas (nombre 'servicio', estado = true, mismo técnico y servicio, nueva franja).
+ * Se puede repetir sin duplicar: si ya quedó hecho, devuelve la visita nueva.
+ */
+export async function reprogramarVisita(entrada: {
+  visitaId: number;
+  motivo: string;
+  observacion: string;
+  fecha: string;
+  horaInicio: number;
+  minutoInicio: number;
+  horaFin: number;
+  minutoFin: number;
+}): Promise<ResultadoAccion> {
+  const tecnico = await tecnicoQueGestiona();
+  if (typeof tecnico === "string") return responderTecnico(tecnico) ?? falloRed();
+  const visitaId = entrada.visitaId;
+  if (!Number.isSafeInteger(visitaId) || visitaId <= 0) return { ok: false, error: "La visita no existe." };
+
+  const unaVisita = await obtenerVisita(visitaId, tecnico.id);
+  if (unaVisita.error !== null) return falloRed();
+  const visita = unaVisita.datos;
+  if (!visita || visita.personal || visita.servicio_id === null) {
+    return { ok: false, error: "La visita no existe o no está asignada a ti." };
+  }
+
+  const ahora = ahoraBogota();
+  const supabase = await createClient();
+
+  // ¿Ya se hizo (reintento de la cola sin conexión)?
+  if (!visita.estado) {
+    if (!visita.reagendado) return { ok: false, error: "Esta visita ya terminó; no se puede reprogramar." };
+    const interpretadoPrevio = interpretarReprogramacion(entrada, { fecha_hora_inicio: null, fecha_hora_fin: null }, Number.NEGATIVE_INFINITY);
+    if (!interpretadoPrevio.ok) return interpretadoPrevio;
+    const nueva = await buscarVisitaNueva(visita.servicio_id, tecnico.id, visitaId, interpretadoPrevio.inicio, interpretadoPrevio.fin);
+    if (nueva === "error") return falloRed();
+    if (nueva !== null) {
+      refrescar();
+      return { ok: true, mensaje: MENSAJE_REPROGRAMADA, id: nueva };
+    }
+    const { data: propio, error: errorPropio } = await supabase
+      .from("Comentarios")
+      .select("id")
+      .eq("visita_id", visitaId)
+      .eq("tipo", "motivo_cancelacion_visita")
+      .eq("usuario_id", tecnico.id)
+      .eq("contenido", interpretadoPrevio.contenido)
+      .limit(1);
+    if (errorPropio) return falloRed();
+    if (!propio?.length) return { ok: false, error: "Esta visita ya fue cancelada desde coordinación." };
+    return crearVisitaNueva(tecnico, visita.servicio_id, visitaId, interpretadoPrevio.inicio, interpretadoPrevio.fin);
+  }
+
+  if (!puedeReprogramar(visita)) {
+    return { ok: false, error: "Solo puedes reprogramar una visita que todavía no has iniciado." };
+  }
+  const interpretado = interpretarReprogramacion(entrada, visita, ahora);
+  if (!interpretado.ok) return interpretado;
+
+  const abiertas = await listarVisitasAbiertas(tecnico.id);
+  if (abiertas.error !== null) return falloRed();
+  const cruces = conflictosEvento(
+    { recurrente: false, inicio: interpretado.inicio, fin: interpretado.fin, dias: [] },
+    abiertas.datos.filter((v) => v.id !== visitaId),
+  );
+  if (cruces.length > 0) {
+    return {
+      ok: false,
+      error: "No se puede reprogramar en esa franja porque se cruza con estos eventos de tu agenda:",
+      cruces: cruces.map(describirCruce),
+    };
+  }
+
+  // 1. Motivo (sale en Observaciones como "Cancelación de visita").
+  const { data: repetido, error: errorRepetido } = await supabase
+    .from("Comentarios")
+    .select("id")
+    .eq("visita_id", visitaId)
+    .eq("tipo", "motivo_cancelacion_visita")
+    .eq("contenido", interpretado.contenido)
+    .limit(1);
+  if (errorRepetido) return falloRed();
+  if (!repetido?.length) {
+    const { data: comentario, error: errorComentario } = await supabase
+      .from("Comentarios")
+      .insert({
+        servicio_id: visita.servicio_id,
+        contenido: interpretado.contenido,
+        documentos: [],
+        visita_id: visitaId,
+        tipo: "motivo_cancelacion_visita",
+        usuario_id: tecnico.id,
+        created_at: aTextoBase(ahora),
+      })
+      .select("id");
+    if (errorComentario || !comentario?.length) return falloRed();
+  }
+
+  // 2. La visita actual queda cancelada (reagendado), igual que FlutterFlow.
+  const ahoraTexto = aTextoBase(ahora);
+  const { data: cancelada, error: errorCancelar } = await supabase
+    .from("Visitas")
+    .update({
+      reagendado: true,
+      estado: false,
+      ocurriendo: false,
+      fecha_hora_inicio_real: ahoraTexto,
+      fecha_hora_fin_real: ahoraTexto,
+      modified_by: tecnico.id,
+    })
+    .eq("id", visitaId)
+    .eq("tecnico_id", tecnico.id)
+    .eq("estado", true)
+    .is("fecha_hora_inicio_real", null)
+    .select("id");
+  if (errorCancelar) return falloRed();
+  if (!cancelada?.length) {
+    return { ok: false, error: "La visita cambió mientras la reprogramabas. Recarga e intenta de nuevo.", transitorio: false };
+  }
+
+  // 3. Visita nueva con la fecha acordada.
+  return crearVisitaNueva(tecnico, visita.servicio_id, visitaId, interpretado.inicio, interpretado.fin);
+}
+
+async function buscarVisitaNueva(
+  servicioId: number,
+  tecnicoId: number,
+  despuesDe: number,
+  inicio: number,
+  fin: number,
+): Promise<number | null | "error"> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("Visitas")
+    .select("id")
+    .eq("servicio_id", servicioId)
+    .eq("tecnico_id", tecnicoId)
+    .eq("personal", false)
+    .eq("fecha_hora_inicio", aTextoBase(inicio))
+    .eq("fecha_hora_fin", aTextoBase(fin))
+    .gt("id", despuesDe)
+    .order("id", { ascending: false })
+    .limit(1);
+  if (error) return "error";
+  return data?.length ? Number(data[0].id) : null;
+}
+
+async function crearVisitaNueva(
+  tecnico: Tecnico,
+  servicioId: number,
+  visitaAnterior: number,
+  inicio: number,
+  fin: number,
+): Promise<ResultadoAccion> {
+  const ya = await buscarVisitaNueva(servicioId, tecnico.id, visitaAnterior, inicio, fin);
+  if (ya === "error") return falloRed();
+  if (ya !== null) {
+    refrescar();
+    return { ok: true, mensaje: MENSAJE_REPROGRAMADA, id: ya };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("Visitas")
+    .insert({
+      tecnico_id: tecnico.id,
+      servicio_id: servicioId,
+      estado: true,
+      recurrente: false,
+      nombre: "servicio",
+      reagendado: false,
+      personal: false,
+      fecha_hora_inicio: aTextoBase(inicio),
+      fecha_hora_fin: aTextoBase(fin),
+      ocurriendo: false,
+      modified_by: tecnico.id,
+      entrega_parcial: false,
+    })
+    .select("id");
+  if (error || !data?.length) {
+    return {
+      ok: false,
+      error: "Se canceló la visita, pero no se pudo crear la nueva. Se reintentará al sincronizar.",
+      transitorio: true,
+    };
+  }
+  refrescar();
+  return { ok: true, mensaje: MENSAJE_REPROGRAMADA, id: Number(data[0].id) };
 }
