@@ -1,4 +1,4 @@
-import { FileText, Film, ImageIcon, Paperclip, Phone } from "lucide-react";
+import { ChevronDown, ClipboardList, FileText, Film, ImageIcon, MessageSquareText, Package, Paperclip, Phone, Wrench } from "lucide-react";
 import { aMarca, formatearDia, formatearFechaHora, formatearHora } from "@/lib/fechas";
 import {
   contactoVisita,
@@ -9,7 +9,7 @@ import {
   type Visita,
 } from "@/lib/visitas";
 import { InsigniaPaso, RangoHoras } from "./tarjeta-visita";
-import { nombreTipoObservacion, solicitadoPor } from "@/lib/trabajo-servicio";
+import { nombreTipoObservacion, solicitadoPor, type ObservacionServicio } from "@/lib/trabajo-servicio";
 
 /** Información de la visita (sin acciones). Se usa en Mi agenda y en Historial. */
 export function CabeceraVisita({ visita, paso }: { visita: Visita; paso: Paso }) {
@@ -132,77 +132,244 @@ export function InformacionVisita({
   );
 }
 
+function iniciales(nombre: string | null | undefined): string {
+  const partes = (nombre ?? "").trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "?";
+  const letras = partes.length === 1 ? partes[0].slice(0, 2) : partes[0][0] + partes[partes.length - 1][0];
+  return letras.toUpperCase();
+}
+
+function Avatar({ nombre, className = "" }: { nombre: string | null | undefined; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={"inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-navy-700 text-[0.6875rem] font-semibold tracking-wide text-crema-100 " + className}
+    >
+      {iniciales(nombre)}
+    </span>
+  );
+}
+
+/** Encabezado de sección con ícono y, opcionalmente, un contador. */
+function EncabezadoSeccion({
+  icono: Icono,
+  titulo,
+  cantidad,
+}: {
+  icono: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string; "aria-hidden"?: boolean | "true" }>;
+  titulo: string;
+  cantidad?: number;
+}) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-sage-50 text-sage-700">
+        <Icono size={17} strokeWidth={1.9} aria-hidden="true" />
+      </span>
+      <h2 className="text-[0.9375rem] font-semibold text-texto-fuerte">{titulo}</h2>
+      {cantidad !== undefined && cantidad > 0 && (
+        <span className="ml-auto inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-navy-50 px-2 text-xs font-semibold tabular-nums text-navy-700">
+          {cantidad}
+          <span className="sr-only"> observaciones</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Descripción de la solicitud, productos y quién la pidió (como "Información" en FlutterFlow). */
 function TrabajoARealizar({ visita }: { visita: Visita }) {
   const detalle = visita.detalle_servicio;
   if (!detalle) return null;
   const quien = solicitadoPor(detalle, visita.asesor_nombre);
   return (
-    <Seccion titulo="Trabajo a realizar">
-      {detalle.solicitudes.length > 0 ? (
-        detalle.solicitudes.map((s) => (
-          <div key={s.id} className="flex flex-col gap-2">
-            <TextoLargo texto={vacio(s.contenido) ? "La solicitud no tiene descripción." : s.contenido!} />
-            <Documentos urls={s.documentos} />
+    <section className="rounded-md border border-borde bg-superficie p-4 shadow-sm sm:p-5">
+      <EncabezadoSeccion icono={ClipboardList} titulo="Trabajo a realizar" />
+      <div className="mt-3.5 flex flex-col gap-4">
+        {detalle.solicitudes.length > 0 ? (
+          detalle.solicitudes.map((s) => (
+            <div key={s.id} className="flex flex-col gap-2">
+              <div className="rounded-md border-l-4 border-sage-500 bg-sage-50 px-3.5 py-3">
+                <p className="text-base leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-line text-texto-fuerte">
+                  {vacio(s.contenido) ? "La solicitud no tiene descripción." : s.contenido}
+                </p>
+              </div>
+              <Adjuntos urls={s.documentos} />
+            </div>
+          ))
+        ) : (
+          <div className="rounded-md border-l-4 border-sage-300 bg-sage-50 px-3.5 py-3">
+            <p className="text-sm text-texto-suave">La solicitud no tiene descripción.</p>
           </div>
-        ))
-      ) : (
-        <p className="text-sm text-texto-suave">La solicitud no tiene descripción.</p>
-      )}
-      {detalle.lineas.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs font-medium text-texto-suave sm:text-sm">Productos y repuestos</p>
-          <ul className="flex flex-col divide-y divide-borde">
-            {detalle.lineas.map((p) => (
-              <li key={p.clase + "-" + p.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0">
-                <div className="min-w-0">
-                  <p className="text-[0.9375rem] break-words text-texto">{p.nombre ?? p.sku}</p>
-                  <p className="text-xs break-words text-texto-suave">{[p.clase, p.sku, p.detalle].filter(Boolean).join(" · ")}</p>
-                </div>
-                <span className="shrink-0 text-sm font-medium tabular-nums">× {p.cantidad ?? 1}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {quien && <Dato etiqueta="Solicitado por" valor={quien} />}
-    </Seccion>
+        )}
+
+        {detalle.lineas.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-texto-suave uppercase">
+              <Package size={14} strokeWidth={1.9} aria-hidden="true" />
+              Productos y repuestos
+            </p>
+            <ul className="flex flex-col gap-2">
+              {detalle.lineas.map((p) => (
+                <li
+                  key={p.clase + "-" + p.id}
+                  className="flex items-center gap-3 rounded-md border border-borde bg-superficie-suave/60 px-3 py-2.5"
+                >
+                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-sm bg-superficie text-sage-700 ring-1 ring-borde">
+                    {p.clase === "Repuesto" ? (
+                      <Wrench size={17} strokeWidth={1.8} aria-hidden="true" />
+                    ) : (
+                      <Package size={17} strokeWidth={1.8} aria-hidden="true" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[0.9375rem] leading-snug font-semibold break-words [overflow-wrap:anywhere] text-texto-fuerte">
+                      {p.nombre ?? p.sku}
+                    </p>
+                    <p className="mt-0.5 text-xs break-words [overflow-wrap:anywhere] text-texto-suave">
+                      {[p.clase, p.sku, p.detalle].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-navy-700 px-2.5 text-xs font-semibold tabular-nums text-crema-100">
+                    ×{p.cantidad ?? 1}
+                    <span className="sr-only"> unidades</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {quien && (
+          <div className="flex items-center gap-2.5 border-t border-borde pt-3">
+            <Avatar nombre={quien} className="size-7 text-[0.625rem]" />
+            <p className="min-w-0 text-sm break-words text-texto">
+              <span className="text-texto-suave">Solicitado por </span>
+              <span className="font-semibold text-texto-fuerte">{quien}</span>
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
+
+const ESTILO_TIPO: Record<string, { chip: string; punto: string }> = {
+  solicitud_servicio: { chip: "bg-navy-50 text-navy-700 ring-navy-700/15", punto: "bg-navy-700" },
+  observacion_general: { chip: "bg-sage-50 text-sage-700 ring-sage-700/20", punto: "bg-sage-500" },
+  diagnostico_servicio: { chip: "bg-[#fbf3e2] text-[#7a5716] ring-[#8a6420]/20", punto: "bg-warning" },
+  trabajo_realizado_servicio: { chip: "bg-[#e8f2ec] text-[#2f5a44] ring-success/20", punto: "bg-success" },
+  comentario_queja: { chip: "bg-[#f9ebe8] text-[#8a3a2e] ring-danger/20", punto: "bg-danger" },
+  resolucion_queja: { chip: "bg-[#e8f2ec] text-[#2f5a44] ring-success/20", punto: "bg-success" },
+  motivo_cancelacion_visita: { chip: "bg-[#f9ebe8] text-[#8a3a2e] ring-danger/20", punto: "bg-danger" },
+};
+const ESTILO_OTRO = { chip: "bg-superficie-suave text-texto ring-borde", punto: "bg-sage-300" };
+
+function EntradaObservacion({ c, ultima }: { c: ObservacionServicio; ultima: boolean }) {
+  const fecha = aMarca(c.created_at);
+  const estilo = ESTILO_TIPO[c.tipo ?? ""] ?? ESTILO_OTRO;
+  return (
+    <li className="relative flex gap-3 pb-5 last:pb-0">
+      {!ultima && <span aria-hidden="true" className="absolute top-3 bottom-0 left-[5px] w-0.5 bg-borde" />}
+      <span
+        aria-hidden="true"
+        className={"relative mt-1.5 size-3 shrink-0 rounded-full ring-4 ring-superficie " + estilo.punto}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={"inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset " + estilo.chip}>
+            {nombreTipoObservacion(c.tipo)}
+          </span>
+          {fecha !== null && (
+            <time className="ml-auto text-xs whitespace-nowrap text-texto-suave tabular-nums">{formatearFechaHora(fecha)}</time>
+          )}
+        </div>
+        {c.display_name && (
+          <div className="mt-2 flex items-center gap-2">
+            <Avatar nombre={c.display_name} className="size-6 bg-sage-700 text-[0.5625rem]" />
+            <p className="min-w-0 text-sm font-semibold break-words text-texto-fuerte">{c.display_name}</p>
+          </div>
+        )}
+        {!vacio(c.contenido) && (
+          <p className="mt-1.5 text-[0.9375rem] leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-line text-texto">
+            {c.contenido}
+          </p>
+        )}
+        <Adjuntos urls={c.documentos} />
+      </div>
+    </li>
+  );
+}
+
+const OBSERVACIONES_VISIBLES = 3;
 
 /** Historial de observaciones del servicio, de la más nueva a la más antigua (como "Observaciones" en FlutterFlow). */
 function ObservacionesServicio({ visita }: { visita: Visita }) {
   const detalle = visita.detalle_servicio;
   if (!detalle) return null;
+  const lista = detalle.observaciones;
+  const primeras = lista.slice(0, OBSERVACIONES_VISIBLES);
+  const resto = lista.slice(OBSERVACIONES_VISIBLES);
   return (
-    <Seccion titulo="Observaciones">
-      {detalle.observaciones.length === 0 ? (
-        <p className="text-sm text-texto-suave">Todavía no hay observaciones.</p>
-      ) : (
-        <ol className="flex flex-col gap-4">
-          {detalle.observaciones.map((c) => {
-            const fecha = aMarca(c.created_at);
-            return (
-              <li key={c.id} className="border-l-2 border-sage-300 pl-3">
-                <p className="text-xs text-texto-suave">
-                  {[nombreTipoObservacion(c.tipo), c.display_name, fecha === null ? null : formatearFechaHora(fecha)]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                {!vacio(c.contenido) && (
-                  <p className="mt-1 text-[0.9375rem] leading-relaxed break-words whitespace-pre-line text-texto">{c.contenido}</p>
-                )}
-                {c.documentos && c.documentos.length > 0 && (
-                  <div className="mt-2">
-                    <Documentos urls={c.documentos} />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+    <section className="rounded-md border border-borde bg-superficie p-4 shadow-sm sm:p-5">
+      <EncabezadoSeccion icono={MessageSquareText} titulo="Observaciones" cantidad={lista.length} />
+      <div className="mt-4">
+        {lista.length === 0 ? (
+          <p className="text-sm text-texto-suave">Todavía no hay observaciones.</p>
+        ) : (
+          <>
+            <ol className="flex flex-col">
+              {primeras.map((c, i) => (
+                <EntradaObservacion key={c.id} c={c} ultima={resto.length === 0 && i === primeras.length - 1} />
+              ))}
+            </ol>
+            {resto.length > 0 && (
+              <details className="group">
+                <summary className="ml-6 inline-flex h-11 cursor-pointer list-none items-center gap-1.5 rounded-sm px-2 text-sm font-semibold text-navy-700 hover:bg-navy-50 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown size={16} strokeWidth={2} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+                  <span className="group-open:hidden">Ver todas ({lista.length})</span>
+                  <span className="hidden group-open:inline">Ver menos</span>
+                </summary>
+                <ol className="flex flex-col pt-2">
+                  {resto.map((c, i) => (
+                    <EntradaObservacion key={c.id} c={c} ultima={i === resto.length - 1} />
+                  ))}
+                </ol>
+              </details>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Adjuntos: las fotos como miniaturas; videos, PDF y otros como botones. */
+function Adjuntos({ urls }: { urls: string[] | null }) {
+  if (!urls || urls.length === 0) return null;
+  const fotos = urls.filter((u) => tipoDocumento(u) === "imagen" && !u.startsWith("local://"));
+  const otros = urls.filter((u) => !fotos.includes(u));
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      {fotos.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {fotos.map((url, i) => (
+            <li key={url}>
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block size-16 overflow-hidden rounded-md border border-borde bg-superficie-suave shadow-xs hover:opacity-90 sm:size-20"
+                aria-label={"Ver foto " + (i + 1)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- fotos del bucket público de servicios */}
+                <img src={url} alt={"Foto " + (i + 1)} loading="lazy" className="size-full object-cover" />
+              </a>
+            </li>
+          ))}
+        </ul>
       )}
-    </Seccion>
+      <Documentos urls={otros} />
+    </div>
   );
 }
 
@@ -228,7 +395,7 @@ export function Dato({ etiqueta, valor }: { etiqueta: string; valor: React.React
 }
 
 function TextoLargo({ texto }: { texto: string }) {
-  return <p className="text-[0.9375rem] leading-relaxed whitespace-pre-line text-texto">{texto}</p>;
+  return <p className="text-[0.9375rem] leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-line text-texto">{texto}</p>;
 }
 
 export function Documentos({ urls }: { urls: string[] | null }) {
