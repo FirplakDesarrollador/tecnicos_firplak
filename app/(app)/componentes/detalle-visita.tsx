@@ -9,6 +9,7 @@ import {
   type Visita,
 } from "@/lib/visitas";
 import { InsigniaPaso, RangoHoras } from "./tarjeta-visita";
+import { nombreTipoObservacion, solicitadoPor } from "@/lib/trabajo-servicio";
 
 /** Información de la visita (sin acciones). Se usa en Mi agenda y en Historial. */
 export function CabeceraVisita({ visita, paso }: { visita: Visita; paso: Paso }) {
@@ -67,6 +68,8 @@ export function InformacionVisita({
         {!vacio(visita.ubicacion_nombre) && <Dato etiqueta="Sala o punto" valor={visita.ubicacion_nombre} />}
       </Seccion>
 
+      <TrabajoARealizar visita={visita} />
+
       {(inicioReal !== null || finReal !== null) && (
         <Seccion titulo="Registro de la visita">
           {inicioReal !== null && <Dato etiqueta="Inicio en el sitio" valor={formatearFechaHora(inicioReal)} />}
@@ -104,6 +107,8 @@ export function InformacionVisita({
         </Seccion>
       )}
 
+      <ObservacionesServicio visita={visita} />
+
       {recibio && (
         <Seccion titulo="Recibió">
           <Dato etiqueta="Nombre" valor={visita.nombre_persona_recibe} />
@@ -124,6 +129,80 @@ export function InformacionVisita({
         </Seccion>
       )}
     </div>
+  );
+}
+
+/** Descripción de la solicitud, productos y quién la pidió (como "Información" en FlutterFlow). */
+function TrabajoARealizar({ visita }: { visita: Visita }) {
+  const detalle = visita.detalle_servicio;
+  if (!detalle) return null;
+  const quien = solicitadoPor(detalle, visita.asesor_nombre);
+  return (
+    <Seccion titulo="Trabajo a realizar">
+      {detalle.solicitudes.length > 0 ? (
+        detalle.solicitudes.map((s) => (
+          <div key={s.id} className="flex flex-col gap-2">
+            <TextoLargo texto={vacio(s.contenido) ? "La solicitud no tiene descripción." : s.contenido!} />
+            <Documentos urls={s.documentos} />
+          </div>
+        ))
+      ) : (
+        <p className="text-sm text-texto-suave">La solicitud no tiene descripción.</p>
+      )}
+      {detalle.lineas.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs font-medium text-texto-suave sm:text-sm">Productos y repuestos</p>
+          <ul className="flex flex-col divide-y divide-borde">
+            {detalle.lineas.map((p) => (
+              <li key={p.clase + "-" + p.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0">
+                <div className="min-w-0">
+                  <p className="text-[0.9375rem] break-words text-texto">{p.nombre ?? p.sku}</p>
+                  <p className="text-xs break-words text-texto-suave">{[p.clase, p.sku, p.detalle].filter(Boolean).join(" · ")}</p>
+                </div>
+                <span className="shrink-0 text-sm font-medium tabular-nums">× {p.cantidad ?? 1}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {quien && <Dato etiqueta="Solicitado por" valor={quien} />}
+    </Seccion>
+  );
+}
+
+/** Historial de observaciones del servicio, de la más nueva a la más antigua (como "Observaciones" en FlutterFlow). */
+function ObservacionesServicio({ visita }: { visita: Visita }) {
+  const detalle = visita.detalle_servicio;
+  if (!detalle) return null;
+  return (
+    <Seccion titulo="Observaciones">
+      {detalle.observaciones.length === 0 ? (
+        <p className="text-sm text-texto-suave">Todavía no hay observaciones.</p>
+      ) : (
+        <ol className="flex flex-col gap-4">
+          {detalle.observaciones.map((c) => {
+            const fecha = aMarca(c.created_at);
+            return (
+              <li key={c.id} className="border-l-2 border-sage-300 pl-3">
+                <p className="text-xs text-texto-suave">
+                  {[nombreTipoObservacion(c.tipo), c.display_name, fecha === null ? null : formatearFechaHora(fecha)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {!vacio(c.contenido) && (
+                  <p className="mt-1 text-[0.9375rem] leading-relaxed break-words whitespace-pre-line text-texto">{c.contenido}</p>
+                )}
+                {c.documentos && c.documentos.length > 0 && (
+                  <div className="mt-2">
+                    <Documentos urls={c.documentos} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </Seccion>
   );
 }
 

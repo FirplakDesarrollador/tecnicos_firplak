@@ -60,7 +60,20 @@ export function DetalleEnVivo({
         if (hecho) notificarDatos();
       }
       const snap = await almacenLocal().leerInstantanea(tecnico.id);
-      const guardada = snap.visitas.find((v) => v.id === visitaId && v.tecnico_id === tecnico.id) ?? null;
+      let guardada = snap.visitas.find((v) => v.id === visitaId && v.tecnico_id === tecnico.id) ?? null;
+      // Copia guardada antes de que existiera el trabajo a realizar: usa lo que trajo el servidor.
+      if (
+        guardada &&
+        guardada.detalle_servicio === undefined &&
+        visitaInicial?.id === guardada.id &&
+        visitaInicial.detalle_servicio !== undefined
+      ) {
+        guardada = {
+          ...guardada,
+          detalle_servicio: visitaInicial.detalle_servicio,
+          asesor_nombre: guardada.asesor_nombre ?? visitaInicial.asesor_nombre,
+        };
+      }
       const cat = await almacenLocal().leerCatalogo();
       if (!vivo) return;
       if (guardada) {

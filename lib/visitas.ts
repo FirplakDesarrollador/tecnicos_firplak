@@ -13,6 +13,7 @@ import {
   leerFechaISO,
   mismoDia,
 } from "./fechas";
+import type { DetalleServicioVisita } from "./trabajo-servicio";
 import { validarNombreEvento } from "./validaciones";
 
 /** Fila de la vista `query_visita_servicio` (columnas que usa la app). */
@@ -53,6 +54,14 @@ export type Visita = {
   telefono_persona_recibe: string | null;
   cedula_persona_recibe: string | null;
   correo_persona_recibe: string | null;
+  /**
+   * Trabajo a realizar y observaciones del servicio. No es una columna de la
+   * vista: lo agrega el servidor (`conDetalleServicio`) y queda guardado con la
+   * visita en IndexedDB para verlo sin internet. `undefined` = no se cargó.
+   */
+  detalle_servicio?: DetalleServicioVisita;
+  /** Asesor comercial que pidió el servicio. */
+  asesor_nombre?: string | null;
 };
 
 /** Columnas que se piden a la vista (sin la firma, que pesa). */
@@ -93,6 +102,7 @@ export const COLUMNAS_VISITA = [
   "telefono_persona_recibe",
   "cedula_persona_recibe",
   "correo_persona_recibe",
+  "asesor_nombre",
 ].join(",");
 
 export function vacio(valor: string | null | undefined): boolean {

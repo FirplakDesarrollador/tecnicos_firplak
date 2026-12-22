@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { alcanceHistorial, puedeVerModulo, ROLES_TECNICOS } from "@/lib/permisos";
 import { exigirModulo, obtenerSesion, type Usuario } from "@/lib/datos/sesion";
 import { COLUMNAS_VISITA, type Visita } from "@/lib/visitas";
+import { conDetalleServicio, conDetalleServicioUna } from "@/lib/datos/trabajo-servicio";
 
 export type Tecnico = Usuario;
 
@@ -73,7 +74,7 @@ export async function listarAgenda(tecnicoId: number): Promise<Resultado<Visita[
     .neq("nombre", "Preagendado")
     .returns<Visita[]>();
   if (error) return { datos: null, error: error.message };
-  return { datos: data ?? [], error: null };
+  return { datos: await conDetalleServicio(data ?? []), error: null };
 }
 
 /** Historial: servicios (no eventos personales) del técnico. */
@@ -94,7 +95,7 @@ export async function listarHistorial(
     .order("created_at", { ascending: true })
     .returns<Visita[]>();
   if (error) return { datos: null, error: error.message };
-  return { datos: data ?? [], error: null };
+  return { datos: await conDetalleServicio(data ?? []), error: null };
 }
 
 /** Una visita, solo si es del técnico (o de uno de los técnicos dados). */
@@ -111,7 +112,7 @@ export async function obtenerVisita(
     .limit(1)
     .returns<Visita[]>();
   if (error) return { datos: null, error: error.message };
-  return { datos: data?.[0] ?? null, error: null };
+  return { datos: await conDetalleServicioUna(data?.[0] ?? null), error: null };
 }
 
 /** Firma de quien recibió (PNG en base64), solo de una visita del técnico. */

@@ -154,6 +154,15 @@ export function operacionesDe(cola: ItemCola[]): Operacion[] {
  * conserva. Una visita abierta que el servidor ya no envía y no está pendiente
  * sale de la copia local.
  */
+/**
+ * Si la visita que llega no trae el trabajo a realizar ni las observaciones
+ * (no se pudieron leer), conserva los que ya estaban guardados en el dispositivo.
+ */
+function conservarDetalle(nueva: Visita, anterior: Visita | undefined): Visita {
+  if (nueva.detalle_servicio !== undefined || anterior?.detalle_servicio === undefined) return nueva;
+  return { ...nueva, detalle_servicio: anterior.detalle_servicio };
+}
+
 export function fusionarAgenda(
   local: Instantanea,
   abiertasServidor: Visita[],
@@ -165,7 +174,7 @@ export function fusionarAgenda(
 
   for (const visita of abiertasServidor) {
     if (elimina.has(visita.id) || toca.has(visita.id)) continue;
-    resultado.set(visita.id, visita);
+    resultado.set(visita.id, conservarDetalle(visita, local.visitas.find((v) => v.id === visita.id)));
   }
   for (const visita of local.visitas) {
     if (elimina.has(visita.id)) continue;
@@ -193,7 +202,7 @@ export function fusionarVisitas(
       continue;
     }
     if (toca.has(visita.id) || visita.id < 0) continue;
-    resultado.set(visita.id, visita);
+    resultado.set(visita.id, conservarDetalle(visita, resultado.get(visita.id)));
   }
   return { ...local, visitas: [...resultado.values()] };
 }
