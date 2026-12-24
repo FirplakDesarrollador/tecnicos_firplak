@@ -32,6 +32,7 @@ import {
 import {
   conflictosEvento,
   describirCruce,
+  planDesbloquearDia,
   esGarantia,
   interpretarEvento,
   interpretarReprogramacion,
@@ -475,7 +476,7 @@ export async function crearEvento(entrada: {
   };
 }
 
-export async function eliminarEvento(visitaId: number): Promise<ResultadoAccion> {
+export async function eliminarEvento(visitaId: number, fecha: string | null = null): Promise<ResultadoAccion> {
   const sesion = await obtenerSesionTecnico();
   if (sesion.estado === "error") return falloRed();
   if (sesion.estado !== "ok" || !puedeEliminarEventos(sesion.tecnico.rol)) {
@@ -497,6 +498,10 @@ export async function eliminarEvento(visitaId: number): Promise<ResultadoAccion>
     if (!data.personal) return { ok: false, error: "Solo puedes eliminar tus eventos personales." };
   }
 
+  if (typeof fecha === "string" && fecha !== "") {
+    return desbloquearDiaDeSerie(visitaId, fecha, tecnico.id);
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("Visitas")
@@ -510,6 +515,185 @@ export async function eliminarEvento(visitaId: number): Promise<ResultadoAccion>
 
   refrescar();
   return { ok: true, mensaje: "Eliminaste el evento de tu agenda." };
+}
+
+
+type FilaEvento = {
+  id: number;
+  tecnico_id: number;
+  servicio_id: number | null;
+  estado: boolean;
+  recurrente: boolean;
+  dia_recurrente: string[] | null;
+  nombre: string;
+  reagendado: boolean;
+  personal: boolean;
+  fecha_hora_inicio: string | null;
+  fecha_hora_fin: string | null;
+  ocurriendo: boolean;
+  entrega_parcial: boolean;
+};
+
+const COLUMNAS_EVENTO =
+  "id, tecnico_id, servicio_id, estado, recurrente, dia_recurrente, nombre, reagendado, personal, fecha_hora_inicio, fecha_hora_fin, ocurriendo, entrega_parcial";
+
+/** Compara dos marcas de la base ignorando el formato ("T" o espacio, fracción de segundo). */
+function mismaMarca(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return a === b;
+  const n = (t: string) => t.trim().replace(" ", "T").slice(0, 19);
+  return n(a) === n(b);
+}
+
+function mismaHora(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  const h = (t: string) => t.trim().replace(" ", "T").slice(11, 16);
+  return h(a) === h(b);
+}
+
+function mismosDias(a: string[] | null, b: string[] | null): boolean {
+  return (a ?? []).map(String).sort().join(",") === (b ?? []).map(String).sort().join(",");
+}
+
+/**
+ * Libera solo "fecha" de un evento personal recurrente. La serie es una sola
+ * fila (rango + días de la semana), así que se parte en dos rangos: lo anterior
+ * queda en la misma fila y lo posterior pasa a una fila nueva igual. Si el día
+ * era el primero o el último, solo se acorta el rango; si era el único, se borra.
+ * Devuelve en "id" el id del tramo posterior cuando hay uno (para que el
+ * dispositivo, sin conexión, pueda ubicar ese tramo después).
+ */
+async function desbloquearDiaDeSerie(
+  visitaId: number,
+  fecha: string,
+  tecnicoId: number,
+): Promise<ResultadoAccion> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, error: "La fecha no es válida." };
+  const supabase = await createClient();
+  const { data: fila, error: errorFila } = await supabase
+    .from("Visitas")
+    .select(COLUMNAS_EVENTO)
+    .eq("id", visitaId)
+    .eq("tecnico_id", tecnicoId)
+    .maybeSingle<FilaEvento>();
+  if (errorFila) return falloRed();
+  if (!fila) return { ok: true, mensaje: "Ese día ya estaba desbloqueado." };
+  if (!fila.personal) return { ok: false, error: "Solo puedes eliminar tus eventos personales." };
+
+  const plan = planDesbloquearDia(fila, fecha);
+  const mensajeDia = "Desbloqueaste ese día. El resto de la serie sigue bloqueado.";
+
+  if (plan.tipo === "borrar_todo") {
+    const { error } = await supabase
+      .from("Visitas")
+      .delete()
+      .eq("id", visitaId)
+      .eq("tecnico_id", tecnicoId)
+      .eq("personal", true);
+    if (error) return { ok: false, error: "No se pudo eliminar el evento.", transitorio: true };
+    refrescar();
+    return { ok: true, mensaje: "Eliminaste el evento de tu agenda." };
+  }
+
+  if (plan.tipo === "ya_libre" || plan.tipo === "borrar") {
+    if (plan.tipo === "borrar") {
+      const { error } = await supabase
+        .from("Visitas")
+        .delete()
+        .eq("id", visitaId)
+        .eq("tecnico_id", tecnicoId)
+        .eq("personal", true);
+      if (error) return { ok: false, error: "No se pudo desbloquear el día.", transitorio: true };
+    }
+    // Reintento: si la serie se partió antes, devuelve el tramo posterior.
+    const idPosterior = await buscarTramoPosterior(tecnicoId, fila, fecha);
+    refrescar();
+    return { ok: true, mensaje: mensajeDia, ...(idPosterior ? { id: idPosterior } : {}) };
+  }
+
+  if (plan.tipo === "acortar") {
+    const { error } = await supabase
+      .from("Visitas")
+      .update({ fecha_hora_inicio: plan.tramo.inicio, fecha_hora_fin: plan.tramo.fin, modified_by: tecnicoId })
+      .eq("id", visitaId)
+      .eq("tecnico_id", tecnicoId)
+      .eq("personal", true);
+    if (error) return { ok: false, error: "No se pudo desbloquear el día.", transitorio: true };
+    refrescar();
+    return { ok: true, mensaje: mensajeDia };
+  }
+
+  // plan.tipo === "partir": primero se crea el tramo posterior (si no quedó de un
+  // intento anterior) y después se acorta la fila original, para no perder la serie.
+  let idPosterior = await buscarTramo(tecnicoId, fila, plan.despues);
+  if (!idPosterior) {
+    const { data: creado, error: errorCrear } = await supabase
+      .from("Visitas")
+      .insert({
+        tecnico_id: tecnicoId,
+        servicio_id: null,
+        estado: fila.estado,
+        recurrente: true,
+        dia_recurrente: fila.dia_recurrente,
+        nombre: fila.nombre,
+        reagendado: false,
+        personal: true,
+        fecha_hora_inicio: plan.despues.inicio,
+        fecha_hora_fin: plan.despues.fin,
+        ocurriendo: false,
+        entrega_parcial: false,
+        modified_by: tecnicoId,
+      })
+      .select("id");
+    if (errorCrear || !creado?.length) {
+      return { ok: false, error: "No se pudo desbloquear el día.", transitorio: true };
+    }
+    idPosterior = Number(creado[0].id);
+  }
+  const { error: errorCortar } = await supabase
+    .from("Visitas")
+    .update({ fecha_hora_fin: plan.antes.fin, modified_by: tecnicoId })
+    .eq("id", visitaId)
+    .eq("tecnico_id", tecnicoId)
+    .eq("personal", true);
+  if (errorCortar) return { ok: false, error: "No se pudo desbloquear el día.", transitorio: true };
+  refrescar();
+  return { ok: true, mensaje: mensajeDia, id: idPosterior };
+}
+
+async function filasSerie(tecnicoId: number, fila: FilaEvento): Promise<FilaEvento[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("Visitas")
+    .select(COLUMNAS_EVENTO)
+    .eq("tecnico_id", tecnicoId)
+    .eq("personal", true)
+    .eq("recurrente", true)
+    .eq("nombre", fila.nombre)
+    .returns<FilaEvento[]>();
+  return (data ?? []).filter(
+    (f) =>
+      f.id !== fila.id &&
+      mismosDias(f.dia_recurrente, fila.dia_recurrente) &&
+      mismaHora(f.fecha_hora_inicio, fila.fecha_hora_inicio) &&
+      mismaHora(f.fecha_hora_fin, fila.fecha_hora_fin),
+  );
+}
+
+async function buscarTramo(tecnicoId: number, fila: FilaEvento, tramo: { inicio: string; fin: string }) {
+  const filas = await filasSerie(tecnicoId, fila);
+  const igual = filas.find(
+    (f) => mismaMarca(f.fecha_hora_inicio, tramo.inicio) && mismaMarca(f.fecha_hora_fin, tramo.fin),
+  );
+  return igual ? Number(igual.id) : null;
+}
+
+/** Tramo de la misma serie que empieza después de "fecha" (para reintentos). */
+async function buscarTramoPosterior(tecnicoId: number, fila: FilaEvento, fecha: string) {
+  const filas = await filasSerie(tecnicoId, fila);
+  const despues = filas
+    .filter((f) => (f.fecha_hora_inicio ?? "").slice(0, 10) > fecha)
+    .sort((a, b) => (a.fecha_hora_inicio ?? "").localeCompare(b.fecha_hora_inicio ?? ""));
+  return despues.length ? Number(despues[0].id) : null;
 }
 
 /* ---------------- Reprogramar visita ---------------- */

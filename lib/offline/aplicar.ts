@@ -2,7 +2,7 @@
  * Aplica una operación a la copia local, sin tocar la red.
  * El resultado es la agenda que el técnico ve al instante.
  */
-import type { Visita } from "@/lib/visitas";
+import { planDesbloquearDia, type Visita } from "@/lib/visitas";
 import {
   instantaneaVacia,
   urlLocalArchivo,
@@ -21,6 +21,31 @@ export function aplicarOperacion(snap: Instantanea, op: Operacion): Instantanea 
     return siguiente;
   }
   if (op.tipo === "eliminar_evento") {
+    const evento = siguiente.visitas.find((v) => v.id === op.visitaId);
+    const plan = op.fecha && evento ? planDesbloquearDia(evento, op.fecha) : { tipo: "borrar_todo" as const };
+    if (plan.tipo === "ya_libre") return siguiente;
+    if (plan.tipo === "acortar" && evento) {
+      evento.fecha_hora_inicio = plan.tramo.inicio;
+      evento.fecha_hora_fin = plan.tramo.fin;
+      return siguiente;
+    }
+    if (plan.tipo === "partir" && evento) {
+      const minimo = siguiente.visitas.map((v) => v.id).reduce((m, id) => Math.min(m, id), 0);
+      const nuevoId = op.idLocalNuevo ?? (minimo < 0 ? minimo - 1 : -1);
+      const posterior: Visita = {
+        ...evento,
+        id: nuevoId,
+        dia_recurrente: evento.dia_recurrente ? [...evento.dia_recurrente] : null,
+        fecha_hora_inicio: plan.despues.inicio,
+        fecha_hora_fin: plan.despues.fin,
+      };
+      evento.fecha_hora_inicio = plan.antes.inicio;
+      evento.fecha_hora_fin = plan.antes.fin;
+      siguiente.visitas.push(posterior);
+      const clave = siguiente.clavesEvento[op.visitaId];
+      if (clave) siguiente.clavesEvento[posterior.id] = clave;
+      return siguiente;
+    }
     siguiente.visitas = siguiente.visitas.filter((v) => v.id !== op.visitaId);
     delete siguiente.clavesEvento[op.visitaId];
     return siguiente;
@@ -186,7 +211,12 @@ export function idsPendientes(ops: Operacion[]): { toca: Set<number>; elimina: S
   const toca = new Set<number>();
   const elimina = new Set<number>();
   for (const op of ops) {
-    if (op.tipo === "eliminar_evento") elimina.add(op.visitaId);
+    if (op.tipo === "eliminar_evento") {
+      // Desbloquear un solo día modifica la serie (no la borra): se conserva la copia local.
+      if (op.fecha) toca.add(op.visitaId);
+      else elimina.add(op.visitaId);
+      if (op.idLocalNuevo) toca.add(op.idLocalNuevo);
+    }
     if (op.tipo === "reprogramar_visita") toca.add(op.idLocal);
     toca.add(visitaDeOperacion(op));
   }
@@ -300,7 +330,8 @@ export function compactarCola(items: ItemCola[]): { cola: ItemCola[]; quitar: st
   }
   const quitar = new Set<string>();
   for (const item of items) {
-    if (item.operacion.tipo !== "eliminar_evento" || !item.operacion.claveCreacion) continue;
+    // Desbloquear un solo día no borra el alta: la serie todavía tiene que crearse.
+    if (item.operacion.tipo !== "eliminar_evento" || !item.operacion.claveCreacion || item.operacion.fecha) continue;
     const alta = altas.get(item.operacion.claveCreacion);
     if (alta) {
       quitar.add(alta.id);

@@ -125,9 +125,9 @@ export function crearTransporteServidor(): TransporteSync {
         return falloRed(error);
       }
     },
-    async eliminarEvento(visitaId) {
+    async eliminarEvento(visitaId, fecha) {
       try {
-        return adaptar(await eliminarEvento(visitaId));
+        return adaptar(await eliminarEvento(visitaId, fecha ?? null));
       } catch (error) {
         return falloRed(error);
       }

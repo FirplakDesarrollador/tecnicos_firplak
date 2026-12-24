@@ -13,6 +13,7 @@ import {
   conflictosEvento,
   contactoVisita,
   esGarantia,
+  planDesbloquearDia,
   eventosDelDia,
   filtrarHistorial,
   horasSeCruzan,
@@ -304,5 +305,73 @@ describe("firma", () => {
     expect(validarFirma("iVBORw0KGgoAAAANSUhEUg==")).toBeNull();
     expect(validarFirma("data:image/png;base64,iVBORw0KGgo=")).not.toBeNull();
     expect(validarFirma("")).not.toBeNull();
+  });
+});
+
+describe("desbloquear un solo día de una serie", () => {
+  const serie = {
+    personal: true,
+    recurrente: true,
+    dia_recurrente: ["2", "4", "6"],
+    fecha_hora_inicio: "2026-12-22T08:00:00",
+    fecha_hora_fin: "2027-12-22T17:00:00",
+  };
+  const comoVisita = (id: number, inicio: string, fin: string) =>
+    ({
+      ...serie,
+      fecha_hora_inicio: inicio,
+      fecha_hora_fin: fin,
+      id,
+      tecnico_id: 1,
+      servicio_id: null,
+      estado: true,
+      nombre: "Labor comercial",
+      reagendado: false,
+    }) as unknown as import("./visitas").Visita;
+
+  it("parte la serie en dos cuando el día está en medio", () => {
+    // 2026-12-29 es martes
+    expect(planDesbloquearDia(serie, "2026-12-29")).toEqual({
+      tipo: "partir",
+      antes: { inicio: "2026-12-22T08:00:00.000", fin: "2026-12-26T17:00:00.000" },
+      despues: { inicio: "2026-12-31T08:00:00.000", fin: "2027-12-22T17:00:00.000" },
+    });
+  });
+
+  it("solo acorta la serie si el día es el primero o el último", () => {
+    expect(planDesbloquearDia(serie, "2026-12-22")).toEqual({
+      tipo: "acortar",
+      tramo: { inicio: "2026-12-24T08:00:00.000", fin: "2027-12-22T17:00:00.000" },
+    });
+    const corta = { ...serie, fecha_hora_fin: "2026-12-29T17:00:00" };
+    expect(planDesbloquearDia(corta, "2026-12-29")).toEqual({
+      tipo: "acortar",
+      tramo: { inicio: "2026-12-22T08:00:00.000", fin: "2026-12-26T17:00:00.000" },
+    });
+  });
+
+  it("borra la fila si era la única fecha", () => {
+    const una = { ...serie, fecha_hora_inicio: "2026-12-29T08:00:00", fecha_hora_fin: "2026-12-29T17:00:00" };
+    expect(planDesbloquearDia(una, "2026-12-29")).toEqual({ tipo: "borrar" });
+  });
+
+  it("no toca nada si ese día ya no está en la serie", () => {
+    expect(planDesbloquearDia(serie, "2026-12-30")).toEqual({ tipo: "ya_libre" });
+  });
+
+  it("los demás martes, jueves y sábados siguen bloqueados y solo ese día queda libre", () => {
+    const plan = planDesbloquearDia(serie, "2026-12-29");
+    if (plan.tipo !== "partir") throw new Error("se esperaba partir");
+    const visitas = [
+      comoVisita(1, plan.antes.inicio, plan.antes.fin),
+      comoVisita(2, plan.despues.inicio, plan.despues.fin),
+    ];
+    const bloqueado = (iso: string) => eventosDelDia(visitas, leerFechaISO(iso)!).length > 0;
+    expect(bloqueado("2026-12-29")).toBe(false);
+    for (const d of ["2026-12-22", "2026-12-24", "2026-12-26", "2026-12-31", "2027-01-02", "2027-06-05", "2027-12-18"]) {
+      expect(bloqueado(d), d).toBe(true);
+    }
+    // Un día que no es de la serie sigue libre
+    expect(bloqueado("2027-01-04")).toBe(false);
   });
 });

@@ -6,6 +6,7 @@
 import {
   UN_DIA_MS,
   aMarca,
+  aTextoBase,
   diaSemana,
   formatearFecha,
   formatearHora,
@@ -619,4 +620,60 @@ export function interpretarReprogramacion(
     return { ok: false, error: "Elige una fecha u hora distinta a la que ya tiene la visita." };
   }
   return { ok: true, inicio, fin, contenido: contenidoReprogramacion(motivo, observacion, inicio, fin) };
+}
+
+/* ---------- Desbloquear un solo día de un evento recurrente ---------- */
+
+/** Tramo de una serie: fechas y horas como texto de la base. */
+export type TramoSerie = { inicio: string; fin: string };
+
+export type PlanDesbloqueoDia =
+  /** El evento no es una serie que caiga en ese día: se borra completo, como siempre. */
+  | { tipo: "borrar_todo" }
+  /** Ese día era la única fecha de la serie: se borra la fila. */
+  | { tipo: "borrar" }
+  /** Ese día era el primero o el último de la serie: se acorta la fila. */
+  | { tipo: "acortar"; tramo: TramoSerie }
+  /** Ese día estaba en medio: la fila queda con lo anterior y se crea otra con lo posterior. */
+  | { tipo: "partir"; antes: TramoSerie; despues: TramoSerie }
+  /** La serie ya no cae en ese día (por ejemplo, un reintento después de aplicarlo). */
+  | { tipo: "ya_libre" };
+
+/**
+ * Qué hacer con un evento personal recurrente para liberar solo `fechaISO`
+ * ("2026-12-29"). No cambia el esquema: parte la serie en dos rangos.
+ */
+export function planDesbloquearDia(
+  evento: Pick<Visita, "personal" | "recurrente" | "dia_recurrente" | "fecha_hora_inicio" | "fecha_hora_fin">,
+  fechaISO: string,
+): PlanDesbloqueoDia {
+  if (!evento.personal || !evento.recurrente) return { tipo: "borrar_todo" };
+  const inicio = aMarca(evento.fecha_hora_inicio);
+  const fin = aMarca(evento.fecha_hora_fin);
+  const dia = leerFechaISO(fechaISO);
+  if (inicio === null || fin === null || dia === null) return { tipo: "borrar_todo" };
+
+  const dias = (evento.dia_recurrente ?? []).map(String);
+  const ocurrencias = fechasEnRango(inicioDelDia(inicio), inicioDelDia(fin)).filter((f) =>
+    dias.includes(diaSemana(f)),
+  );
+  const objetivo = inicioDelDia(dia);
+  if (!ocurrencias.includes(objetivo)) return { tipo: "ya_libre" };
+
+  const antes = ocurrencias.filter((f) => f < objetivo);
+  const despues = ocurrencias.filter((f) => f > objetivo);
+  const horaInicio = inicio - inicioDelDia(inicio);
+  const horaFin = fin - inicioDelDia(fin);
+  if (antes.length === 0 && despues.length === 0) return { tipo: "borrar" };
+  const tramoAntes = (): TramoSerie => ({
+    inicio: aTextoBase(inicio),
+    fin: aTextoBase(antes[antes.length - 1] + horaFin),
+  });
+  const tramoDespues = (): TramoSerie => ({
+    inicio: aTextoBase(despues[0] + horaInicio),
+    fin: aTextoBase(fin),
+  });
+  if (despues.length === 0) return { tipo: "acortar", tramo: tramoAntes() };
+  if (antes.length === 0) return { tipo: "acortar", tramo: tramoDespues() };
+  return { tipo: "partir", antes: tramoAntes(), despues: tramoDespues() };
 }

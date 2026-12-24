@@ -200,7 +200,7 @@ export function DiaAgenda({
           {eventos.map((v) => (
             <li key={`${v.id}-${dia}`}>
               {v.personal ? (
-                <TarjetaEventoPersonal visita={v} puedeEliminar={puedeEliminar} />
+                <TarjetaEventoPersonal visita={v} puedeEliminar={puedeEliminar} dia={aFechaISO(dia)} />
               ) : (
                 <TarjetaVisita
                   visita={v}

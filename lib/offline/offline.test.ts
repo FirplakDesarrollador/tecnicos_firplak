@@ -777,3 +777,70 @@ describe("reprogramar visita y archivos que no suben", () => {
     expect(llamadas.slice(2)).toEqual(["subir:foto.jpg", "comentario:1:1"]);
   });
 });
+
+describe("desbloquear un solo día de una serie sin conexión", () => {
+  const serie = () =>
+    visita({
+      id: 70,
+      servicio_id: null,
+      personal: true,
+      recurrente: true,
+      dia_recurrente: ["2", "4", "6"],
+      nombre: "Labor comercial",
+      fecha_hora_inicio: "2026-12-22T08:00:00.000",
+      fecha_hora_fin: "2027-12-22T17:00:00.000",
+    });
+
+  it("parte la serie en el dispositivo y sube cada día con el id correcto", async () => {
+    const almacen = crearAlmacenMemoria();
+    await almacen.guardarSesion({ usuarioAuthId: "user-1", tecnico, guardadoEn: 1 });
+    await almacen.reemplazarInstantanea({ ...instantaneaVacia(10), visitas: [serie()] });
+
+    const r1 = await encolarEntrada(
+      almacen,
+      { tipo: "eliminar_evento", visitaId: 70, fecha: "2026-12-29", soloEsteDia: true },
+      tecnico,
+      { ahora: AHORA },
+    );
+    expect(r1.ok).toBe(true);
+    let snap = await almacen.leerInstantanea(10);
+    expect(snap.visitas).toHaveLength(2);
+    const posterior = snap.visitas.find((v) => v.id !== 70)!;
+    expect(posterior.id).toBeLessThan(0);
+    expect(snap.visitas.find((v) => v.id === 70)!.fecha_hora_fin).toBe("2026-12-26T17:00:00.000");
+    expect(posterior.fecha_hora_inicio).toBe("2026-12-31T08:00:00.000");
+
+    // Una carga del servidor antes de subir no debe devolver la serie completa.
+    const fusion = fusionarAgenda(snap, [serie()], (await almacen.listarCola()).map((i) => i.operacion));
+    expect(fusion.visitas.some((v) => v.fecha_hora_fin === "2027-12-22T17:00:00.000" && v.id === 70)).toBe(false);
+
+    // Otro día del tramo posterior, todavía con id local.
+    const r2 = await encolarEntrada(
+      almacen,
+      { tipo: "eliminar_evento", visitaId: posterior.id, fecha: "2027-01-07", soloEsteDia: true },
+      tecnico,
+      { ahora: AHORA },
+    );
+    expect(r2.ok).toBe(true);
+
+    const llamadas: string[] = [];
+    const t = {
+      async eliminarEvento(id: number, fecha?: string | null) {
+        llamadas.push(`eliminar:${id}:${fecha ?? ""}`);
+        return { ok: true, idRemoto: id === 70 ? 71 : 72 };
+      },
+    } as unknown as TransporteSync;
+    await correrSincronizacion(almacen, t, () => true);
+    expect(llamadas).toEqual(["eliminar:70:2026-12-29", "eliminar:71:2027-01-07"]);
+    expect(await almacen.listarCola()).toHaveLength(0);
+    snap = await almacen.leerInstantanea(10);
+    expect(snap.visitas.every((v) => v.id > 0)).toBe(true);
+  });
+
+  it("borrar toda la serie sigue borrando la fila", async () => {
+    const almacen = crearAlmacenMemoria();
+    await almacen.reemplazarInstantanea({ ...instantaneaVacia(10), visitas: [serie()] });
+    await encolarEntrada(almacen, { tipo: "eliminar_evento", visitaId: 70 }, tecnico, { ahora: AHORA });
+    expect((await almacen.leerInstantanea(10)).visitas).toHaveLength(0);
+  });
+});

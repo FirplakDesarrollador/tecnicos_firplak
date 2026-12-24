@@ -97,9 +97,12 @@ export function TarjetaVisita({
 export function TarjetaEventoPersonal({
   visita,
   puedeEliminar,
+  dia,
 }: {
   visita: Visita;
   puedeEliminar: boolean;
+  /** Día "2026-12-29" de la agenda donde aparece la tarjeta. */
+  dia?: string;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed border-sage-300 bg-sage-50 p-4">
@@ -113,7 +116,12 @@ export function TarjetaEventoPersonal({
           {visita.recurrente ? "Evento personal que se repite" : "Evento personal"}
         </p>
       </div>
-      {puedeEliminar && <BotonEliminarEvento visitaId={visita.id} nombre={visita.nombre} />}
+      {puedeEliminar && <BotonEliminarEvento
+          visitaId={visita.id}
+          nombre={visita.nombre}
+          recurrente={visita.recurrente}
+          dia={dia ?? null}
+        />}
     </div>
   );
 }

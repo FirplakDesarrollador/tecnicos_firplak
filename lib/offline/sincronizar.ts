@@ -38,13 +38,19 @@ export interface TransporteSync {
     firmaBase64: string,
   ): Promise<ResultadoPaso>;
   crearEvento(op: Extract<Operacion, { tipo: "crear_evento" }>): Promise<ResultadoPaso>;
-  eliminarEvento(visitaId: number): Promise<ResultadoPaso>;
+  /** Con fecha, libera solo ese día de una serie recurrente. */
+  eliminarEvento(visitaId: number, fecha?: string | null): Promise<ResultadoPaso>;
   reprogramarVisita(op: Extract<Operacion, { tipo: "reprogramar_visita" }>): Promise<ResultadoPaso>;
 }
 
 type Fallo = { ok: false; error: string; transitorio: boolean; archivoId?: string };
 
 /** Visitas que toca una operación: si una falla sin remedio, las siguientes de esas visitas esperan. */
+/** Clave del mapa de ids para un tramo de serie creado al partirla en el dispositivo. */
+export function claveLocal(idLocal: number): string {
+  return "local:" + idLocal;
+}
+
 export function visitasDe(op: Operacion): number[] {
   return op.tipo === "reprogramar_visita" ? [op.visitaId, op.idLocal] : [visitaDeOperacion(op)];
 }
@@ -154,7 +160,8 @@ async function ejecutar(
     case "eliminar_evento": {
       let id = op.visitaId;
       if (id < 0) {
-        const remoto = op.claveCreacion ? mapa[op.claveCreacion] : undefined;
+        const remoto =
+          (op.claveCreacion ? mapa[op.claveCreacion] : undefined) ?? mapa[claveLocal(op.visitaId)];
         if (!remoto) {
           return {
             ok: false,
@@ -164,7 +171,11 @@ async function ejecutar(
         }
         id = remoto;
       }
-      return adaptar(await opts.transporte.eliminarEvento(id));
+      const paso = adaptar(await opts.transporte.eliminarEvento(id, op.fecha ?? null));
+      if (paso.ok && op.fecha && op.idLocalNuevo && paso.extra.idRemoto) {
+        mapa[claveLocal(op.idLocalNuevo)] = paso.extra.idRemoto;
+      }
+      return paso;
     }
     case "reprogramar_visita": {
       if (item.avance.visitaIdRemota) return { ok: true, extra: { idRemoto: item.avance.visitaIdRemota } };

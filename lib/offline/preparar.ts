@@ -22,6 +22,7 @@ import {
   puedeReprogramar,
   type EntradaReprogramacion,
   pasoVisita,
+  planDesbloquearDia,
   type EntradaEvento,
   type Visita,
 } from "@/lib/visitas";
@@ -49,7 +50,7 @@ export type EntradaLocal =
       firmaBase64: string;
     }
   | { tipo: "crear_evento"; evento: EntradaEvento }
-  | { tipo: "eliminar_evento"; visitaId: number }
+  | { tipo: "eliminar_evento"; visitaId: number; fecha?: string | null; soloEsteDia?: boolean }
   | ({ tipo: "reprogramar_visita"; visitaId: number } & EntradaReprogramacion);
 
 export type Preparado =
@@ -78,7 +79,7 @@ export function preparar(
   if (entrada.tipo === "crear_evento" || entrada.tipo === "eliminar_evento") {
     return entrada.tipo === "crear_evento"
       ? prepararEvento(entrada.evento, visitas, tecnico, nuevoId)
-      : prepararEliminar(entrada.visitaId, visitas, tecnico, cola);
+      : prepararEliminar(entrada.visitaId, visitas, tecnico, cola, entrada.fecha ?? null, entrada.soloEsteDia === true);
   }
 
   if (!puedeGestionarVisitas(tecnico.rol)) return { ok: false, error: SIN_PERMISO };
@@ -336,6 +337,8 @@ function prepararEliminar(
   visitas: Visita[],
   tecnico: TecnicoLocal,
   cola: ItemCola[],
+  fecha: string | null,
+  soloEsteDia: boolean,
 ): Preparado {
   if (!puedeEliminarEventos(tecnico.rol)) {
     return { ok: false, error: "Tu rol no permite eliminar eventos." };
@@ -346,6 +349,22 @@ function prepararEliminar(
     (item) => item.operacion.tipo === "crear_evento" && item.operacion.idLocal === visitaId,
   );
   const claveCreacion = alta && alta.operacion.tipo === "crear_evento" ? alta.operacion.clave : null;
+  if (soloEsteDia && fecha && visita.recurrente) {
+    const plan = planDesbloquearDia(visita, fecha);
+    if (plan.tipo === "ya_libre") {
+      return { ok: false, error: "Ese día ya no está bloqueado por este evento." };
+    }
+    let idLocalNuevo: number | null = null;
+    if (plan.tipo === "partir") {
+      const minimo = visitas.map((v) => v.id).reduce((m, id) => Math.min(m, id), 0);
+      idLocalNuevo = minimo < 0 ? minimo - 1 : -1;
+    }
+    return {
+      ok: true,
+      mensaje: "Desbloqueaste ese día. El resto de la serie sigue bloqueado.",
+      operacion: { tipo: "eliminar_evento", visitaId, claveCreacion, fecha, idLocalNuevo },
+    };
+  }
   return {
     ok: true,
     mensaje: "Eliminaste el evento de tu agenda.",

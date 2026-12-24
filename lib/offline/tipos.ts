@@ -75,7 +75,18 @@ export type Operacion =
       inicio: string;
       fin: string;
     }
-  | { tipo: "eliminar_evento"; visitaId: number; claveCreacion: string | null }
+  | {
+      tipo: "eliminar_evento";
+      visitaId: number;
+      claveCreacion: string | null;
+      /**
+       * Día "2026-12-29" que se desbloquea de un evento recurrente. Si falta o es
+       * null, se borra el evento completo (toda la serie).
+       */
+      fecha?: string | null;
+      /** Si la serie se parte en dos, id local (negativo) del tramo posterior. */
+      idLocalNuevo?: number | null;
+    }
   | {
       tipo: "reprogramar_visita";
       visitaId: number;

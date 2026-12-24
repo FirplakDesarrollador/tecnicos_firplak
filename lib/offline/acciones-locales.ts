@@ -188,8 +188,11 @@ export async function descartarCambioLocal(itemId: string): Promise<void> {
   void sincronizarAhora();
 }
 
-export function eliminarEventoLocal(visitaId: number): Promise<ResultadoAccion> {
-  return ejecutar({ tipo: "eliminar_evento", visitaId });
+export function eliminarEventoLocal(
+  visitaId: number,
+  opciones: { fecha?: string | null; soloEsteDia?: boolean } = {},
+): Promise<ResultadoAccion> {
+  return ejecutar({ tipo: "eliminar_evento", visitaId, ...opciones });
 }
 
 export async function adjuntarArchivoLocal(entrada: {

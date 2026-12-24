@@ -5,7 +5,7 @@
 import { aplicarOperacion, compactarCola, debeIntegrar, fusionarAgenda, fusionarDefectos, fusionarFirma, fusionarVisitas } from "./aplicar";
 import type { AlmacenOffline } from "./almacen";
 import { preparar, type EntradaLocal, type Preparado } from "./preparar";
-import { archivosDe, sincronizarCola, type ExtraCompletado, type TransporteSync } from "./sincronizar";
+import { archivosDe, claveLocal, sincronizarCola, type ExtraCompletado, type TransporteSync } from "./sincronizar";
 import {
   idsArchivos,
   type ArchivoGuardado,
@@ -89,7 +89,7 @@ async function cancelarAltaLocal(
   cola: ItemCola[],
 ): Promise<boolean> {
   const operacion = listo.operacion;
-  if (operacion.tipo !== "eliminar_evento" || !operacion.claveCreacion) return false;
+  if (operacion.tipo !== "eliminar_evento" || !operacion.claveCreacion || operacion.fecha) return false;
   const clave = operacion.claveCreacion;
   const alta = cola.find(
     (item) => item.operacion.tipo === "crear_evento" && item.operacion.clave === clave,
@@ -152,7 +152,13 @@ async function sincronizar(
   for (const { item, extra } of informe.completados) {
     await alCompletar(almacen, item, extra, mapa);
   }
-  if (informe.completados.some((c) => c.item.operacion.tipo === "crear_evento")) {
+  if (
+    informe.completados.some(
+      (c) =>
+        c.item.operacion.tipo === "crear_evento" ||
+        (c.item.operacion.tipo === "eliminar_evento" && Boolean(c.item.operacion.idLocalNuevo)),
+    )
+  ) {
     await almacen.guardarMeta("eventos", mapa);
   }
   await limpiarHuerfanos(almacen);
@@ -192,6 +198,36 @@ async function alCompletar(
           await almacen.guardarItem({
             ...otro,
             operacion: { ...otro.operacion, visitaId: extra.idRemoto },
+          });
+        }
+      }
+    }
+    if (
+      item.operacion.tipo === "eliminar_evento" &&
+      item.operacion.fecha &&
+      item.operacion.idLocalNuevo &&
+      extra.idRemoto
+    ) {
+      // La serie se partió: el tramo posterior ya tiene id en Supabase.
+      const idLocal = item.operacion.idLocalNuevo;
+      const idRemoto = extra.idRemoto;
+      mapa[claveLocal(idLocal)] = idRemoto;
+      const yaEsta = snap.visitas.some((visita) => visita.id === idRemoto);
+      snap.visitas = yaEsta
+        ? snap.visitas.filter((visita) => visita.id !== idLocal)
+        : snap.visitas.map((visita) => (visita.id === idLocal ? { ...visita, id: idRemoto } : visita));
+      const clave = snap.clavesEvento[idLocal];
+      delete snap.clavesEvento[idLocal];
+      if (clave) snap.clavesEvento[idRemoto] = clave;
+      cambio = true;
+
+      const cola = await almacen.listarCola();
+      for (const otro of cola) {
+        if (otro.id === item.id) continue;
+        if (otro.operacion.tipo === "eliminar_evento" && otro.operacion.visitaId === idLocal) {
+          await almacen.guardarItem({
+            ...otro,
+            operacion: { ...otro.operacion, visitaId: idRemoto },
           });
         }
       }
