@@ -577,26 +577,20 @@ export function contenidoReprogramacion(motivo: string, observacion: string, ini
   return `Visita reprogramada. Motivo: ${motivo}. ${obs}. Nueva fecha acordada con el cliente: ${formatearFecha(inicio)}, de ${formatearHora(inicio)} a ${formatearHora(fin)}.`;
 }
 
-/** Valida el formulario de reprogramación y devuelve la nueva franja en hora de Bogotá. */
-export function interpretarReprogramacion(
-  entrada: EntradaReprogramacion,
+export type EntradaFranjaVisita = {
+  fecha: string;
+  horaInicio: number;
+  minutoInicio: number;
+  horaFin: number;
+  minutoFin: number;
+};
+
+/** Valida fecha y horas de una visita nueva (reprogramar o agendar la próxima). */
+export function interpretarFranjaVisita(
+  entrada: EntradaFranjaVisita,
   visita: Pick<Visita, "fecha_hora_inicio" | "fecha_hora_fin">,
   ahora: number,
-): { ok: true; inicio: number; fin: number; contenido: string } | { ok: false; error: string } {
-  const motivo = (entrada.motivo ?? "").trim();
-  if (!(MOTIVOS_REPROGRAMACION as readonly string[]).includes(motivo)) {
-    return { ok: false, error: "Elige el motivo de la reprogramación." };
-  }
-  const observacion = (entrada.observacion ?? "").trim();
-  if (observacion.length < MINIMO_OBSERVACION_REPROGRAMACION) {
-    return {
-      ok: false,
-      error: `Cuenta qué pasó con el cliente: escribe al menos ${MINIMO_OBSERVACION_REPROGRAMACION} caracteres.`,
-    };
-  }
-  if (observacion.length > MAXIMO_OBSERVACION_REPROGRAMACION) {
-    return { ok: false, error: `La observación no puede pasar de ${MAXIMO_OBSERVACION_REPROGRAMACION} caracteres.` };
-  }
+): { ok: true; inicio: number; fin: number } | { ok: false; error: string } {
   const dia = leerFechaISO(entrada.fecha);
   if (dia === null) return { ok: false, error: "Elige la nueva fecha de la visita." };
   const horaValida = (h: number) => (HORAS_EVENTO as number[]).includes(h);
@@ -619,7 +613,77 @@ export function interpretarReprogramacion(
   if (aMarca(visita.fecha_hora_inicio) === inicio && aMarca(visita.fecha_hora_fin) === fin) {
     return { ok: false, error: "Elige una fecha u hora distinta a la que ya tiene la visita." };
   }
-  return { ok: true, inicio, fin, contenido: contenidoReprogramacion(motivo, observacion, inicio, fin) };
+  return { ok: true, inicio, fin };
+}
+
+/** Valida el formulario de reprogramación y devuelve la nueva franja en hora de Bogotá. */
+export function interpretarReprogramacion(
+  entrada: EntradaReprogramacion,
+  visita: Pick<Visita, "fecha_hora_inicio" | "fecha_hora_fin">,
+  ahora: number,
+): { ok: true; inicio: number; fin: number; contenido: string } | { ok: false; error: string } {
+  const motivo = (entrada.motivo ?? "").trim();
+  if (!(MOTIVOS_REPROGRAMACION as readonly string[]).includes(motivo)) {
+    return { ok: false, error: "Elige el motivo de la reprogramación." };
+  }
+  const observacion = (entrada.observacion ?? "").trim();
+  if (observacion.length < MINIMO_OBSERVACION_REPROGRAMACION) {
+    return {
+      ok: false,
+      error: `Cuenta qué pasó con el cliente: escribe al menos ${MINIMO_OBSERVACION_REPROGRAMACION} caracteres.`,
+    };
+  }
+  if (observacion.length > MAXIMO_OBSERVACION_REPROGRAMACION) {
+    return { ok: false, error: `La observación no puede pasar de ${MAXIMO_OBSERVACION_REPROGRAMACION} caracteres.` };
+  }
+  const franja = interpretarFranjaVisita(entrada, visita, ahora);
+  if (!franja.ok) return franja;
+  return {
+    ok: true,
+    inicio: franja.inicio,
+    fin: franja.fin,
+    contenido: contenidoReprogramacion(motivo, observacion, franja.inicio, franja.fin),
+  };
+}
+
+/** Texto del comentario al cerrar con pendientes y dejar agendada la próxima visita. */
+export function contenidoProximaVisita(inicio: number, fin: number): string {
+  return `Quedaron pendientes. Próxima visita: ${formatearFecha(inicio)}, de ${formatearHora(inicio)} a ${formatearHora(fin)}.`;
+}
+
+/**
+ * Franja opcional de la próxima visita al cerrar con "Quedaron pendientes".
+ * Fecha vacía = no se agenda (el cierre queda como hoy).
+ */
+export function interpretarProximaVisita(
+  entrada: Partial<EntradaFranjaVisita> | null | undefined,
+  visita: Pick<Visita, "fecha_hora_inicio" | "fecha_hora_fin">,
+  ahora: number,
+):
+  | { ok: true; agendada: false }
+  | { ok: true; agendada: true; inicio: number; fin: number; contenido: string }
+  | { ok: false; error: string } {
+  const fecha = (entrada?.fecha ?? "").trim();
+  if (fecha === "") return { ok: true, agendada: false };
+  const franja = interpretarFranjaVisita(
+    {
+      fecha,
+      horaInicio: Number(entrada?.horaInicio),
+      minutoInicio: Number(entrada?.minutoInicio),
+      horaFin: Number(entrada?.horaFin),
+      minutoFin: Number(entrada?.minutoFin),
+    },
+    visita,
+    ahora,
+  );
+  if (!franja.ok) return franja;
+  return {
+    ok: true,
+    agendada: true,
+    inicio: franja.inicio,
+    fin: franja.fin,
+    contenido: contenidoProximaVisita(franja.inicio, franja.fin),
+  };
 }
 
 /* ---------- Desbloquear un solo día de un evento recurrente ---------- */

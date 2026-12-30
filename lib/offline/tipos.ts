@@ -64,6 +64,20 @@ export type Operacion =
       firmaArchivoId: string;
       /** Hora de pared de Bogotá. Se fija al encolar para que el reintento no la mueva. */
       fechaHoraFinReal: string;
+      /**
+       * Próxima visita si al cerrar quedaron pendientes y el técnico eligió fecha.
+       * Ausente o null: el cierre queda como hoy, sin visita nueva.
+       */
+      idLocalNueva?: number | null;
+      proximaFecha?: string | null;
+      proximaHoraInicio?: number;
+      proximaMinutoInicio?: number;
+      proximaHoraFin?: number;
+      proximaMinutoFin?: number;
+      proximaInicio?: string;
+      proximaFin?: string;
+      /** Texto del comentario motivo_cancelacion_visita. */
+      proximaContenido?: string;
     }
   | {
       tipo: "crear_evento";

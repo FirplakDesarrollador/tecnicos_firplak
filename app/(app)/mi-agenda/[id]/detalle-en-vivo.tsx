@@ -181,7 +181,7 @@ export function DetalleEnVivo({
           )}
           {paso === "finalizar" && (
             <PanelPaso titulo="Siguiente paso: finalizar la visita">
-              <FlujoCierre visitaId={visita.id} />
+              <FlujoCierre visita={visita} />
             </PanelPaso>
           )}
         </div>

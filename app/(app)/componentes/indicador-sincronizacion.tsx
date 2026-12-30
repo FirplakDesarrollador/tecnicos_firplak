@@ -156,7 +156,7 @@ function describirCambio(item: ItemCola): string {
     case "iniciar_visita":
       return "Inicio de una visita";
     case "finalizar_visita":
-      return "Cierre de una visita";
+      return op.idLocalNueva ? "Cierre de una visita y próxima visita" : "Cierre de una visita";
     case "agregar_defecto":
     case "quitar_defecto":
       return "Concepto de calidad";

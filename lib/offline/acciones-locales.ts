@@ -155,6 +155,11 @@ export function finalizarVisitaLocal(entrada: {
   correo: string;
   telefono: string;
   firmaBase64: string;
+  proximaFecha?: string | null;
+  proximaHoraInicio?: number;
+  proximaMinutoInicio?: number;
+  proximaHoraFin?: number;
+  proximaMinutoFin?: number;
 }): Promise<ResultadoAccion> {
   return ejecutar({ tipo: "finalizar_visita", ...entrada });
 }
