@@ -79,6 +79,11 @@ export function crearTransporteServidor(): TransporteSync {
             correo: op.correo,
             telefono: op.telefono,
             firmaBase64,
+            proximaFecha: op.proximaFecha,
+            proximaHoraInicio: op.proximaHoraInicio,
+            proximaMinutoInicio: op.proximaMinutoInicio,
+            proximaHoraFin: op.proximaHoraFin,
+            proximaMinutoFin: op.proximaMinutoFin,
           }),
         );
       } catch (error) {

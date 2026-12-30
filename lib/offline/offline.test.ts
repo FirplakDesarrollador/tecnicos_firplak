@@ -778,6 +778,110 @@ describe("reprogramar visita y archivos que no suben", () => {
   });
 });
 
+describe("cerrar con pendientes y agendar la próxima visita", () => {
+  const listaParaCerrar = () =>
+    visita({
+      fecha_hora_inicio_real: "2026-12-17T08:00:00.000",
+      ocurriendo: true,
+      diagnostico_servicio: "Diagnóstico ya escrito con el detalle que pide el formulario.",
+      trabajo_realizado_servicio: "Trabajo ya escrito con el detalle que pide el formulario.",
+    });
+  const cierre = {
+    tipo: "finalizar_visita" as const,
+    visitaId: 1,
+    entregaParcial: true,
+    nombre: "María Restrepo",
+    cedula: "1234567890",
+    correo: "maria@correo.com",
+    telefono: "3001234567",
+    firmaBase64: FIRMA,
+  };
+  const proxima = {
+    proximaFecha: "2026-12-19",
+    proximaHoraInicio: 10,
+    proximaMinutoInicio: 0,
+    proximaHoraFin: 12,
+    proximaMinutoFin: 0,
+  };
+
+  it("sin fecha cierra igual que hoy y no crea otra visita", async () => {
+    const almacen = crearAlmacenMemoria();
+    await almacen.reemplazarInstantanea({ ...instantaneaVacia(10), visitas: [listaParaCerrar()] });
+    const r = await encolarEntrada(almacen, cierre, tecnico, { ahora: AHORA, nuevoId: ids() });
+    expect(r).toMatchObject({ ok: true, mensaje: "Finalizaste la visita." });
+    const snap = await almacen.leerInstantanea(10);
+    expect(snap.visitas).toHaveLength(1);
+    expect(snap.visitas[0].estado).toBe(false);
+    expect(snap.visitas[0].reagendado).toBe(false);
+    expect(snap.visitas[0].entrega_parcial).toBe(true);
+    const cola = await almacen.listarCola();
+    expect(cola[0].operacion.tipo).toBe("finalizar_visita");
+    if (cola[0].operacion.tipo === "finalizar_visita") {
+      expect(cola[0].operacion.idLocalNueva).toBeUndefined();
+    }
+  });
+
+  it("con fecha cierra con firma, deja reagendado en false y crea la próxima visita", async () => {
+    const almacen = crearAlmacenMemoria();
+    await almacen.guardarSesion({ usuarioAuthId: "user-1", tecnico, guardadoEn: 1 });
+    await almacen.reemplazarInstantanea({ ...instantaneaVacia(10), visitas: [listaParaCerrar()] });
+    const r = await encolarEntrada(almacen, { ...cierre, ...proxima }, tecnico, { ahora: AHORA, nuevoId: ids() });
+    expect(r.ok).toBe(true);
+    let snap = await almacen.leerInstantanea(10);
+    const cerrada = snap.visitas.find((v) => v.id === 1)!;
+    expect(cerrada.estado).toBe(false);
+    expect(cerrada.reagendado).toBe(false);
+    expect(cerrada.entrega_parcial).toBe(true);
+    expect(cerrada.nombre_persona_recibe).toBe("María Restrepo");
+    const nueva = snap.visitas.find((v) => v.id < 0)!;
+    expect(nueva.estado).toBe(true);
+    expect(nueva.servicio_id).toBe(100);
+    expect(nueva.fecha_hora_inicio).toBe("2026-12-19T10:00:00.000");
+    expect(nueva.fecha_hora_fin).toBe("2026-12-19T12:00:00.000");
+
+    const repetida = await encolarEntrada(almacen, { ...cierre, ...proxima }, tecnico, { ahora: AHORA });
+    expect(repetida.ok).toBe(true);
+    expect(await almacen.listarCola()).toHaveLength(1);
+
+    const t: TransporteSync = {
+      iniciarVisita: async () => ({ ok: true }),
+      subirArchivo: async () => ({ ok: true, url: "https://x" }),
+      guardarComentario: async () => ({ ok: true }),
+      agregarDefecto: async () => ({ ok: true }),
+      quitarDefecto: async () => ({ ok: true }),
+      finalizarVisita: async (op) => {
+        expect(op.proximaFecha).toBe("2026-12-19");
+        return { ok: true, idRemoto: 901 };
+      },
+      crearEvento: async () => ({ ok: true, idRemoto: 1 }),
+      eliminarEvento: async () => ({ ok: true }),
+      reprogramarVisita: async () => ({ ok: true, idRemoto: 1 }),
+    };
+    const informe = await correrSincronizacion(almacen, t, () => true);
+    expect(informe.error).toBeNull();
+    snap = await almacen.leerInstantanea(10);
+    expect(snap.visitas.some((v) => v.id < 0)).toBe(false);
+    expect(snap.visitas.find((v) => v.id === 901)?.fecha_hora_inicio).toBe("2026-12-19T10:00:00.000");
+    expect(snap.visitas.find((v) => v.id === 1)?.reagendado).toBe(false);
+  });
+
+  it("no agenda la próxima si se cruza con otra visita abierta", async () => {
+    const almacen = crearAlmacenMemoria();
+    const otra = visita({
+      id: 2,
+      servicio_id: 101,
+      fecha_hora_inicio: "2026-12-19T11:00:00.000",
+      fecha_hora_fin: "2026-12-19T13:00:00.000",
+    });
+    await almacen.reemplazarInstantanea({ ...instantaneaVacia(10), visitas: [listaParaCerrar(), otra] });
+    const r = await encolarEntrada(almacen, { ...cierre, ...proxima }, tecnico, { ahora: AHORA });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.cruces?.length).toBe(1);
+    expect(await almacen.listarCola()).toHaveLength(0);
+    expect((await almacen.leerInstantanea(10)).visitas.find((v) => v.id === 1)?.estado).toBe(true);
+  });
+});
+
 describe("desbloquear un solo día de una serie sin conexión", () => {
   const serie = () =>
     visita({

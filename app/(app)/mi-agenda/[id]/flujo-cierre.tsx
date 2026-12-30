@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useTransition } from "react";
-import { ArrowLeft, CircleAlert, LoaderCircle, PenLine, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, CircleAlert, LoaderCircle, PenLine, ShieldCheck } from "lucide-react";
 import {
   BOTON_PRIMARIO,
   BOTON_SECUNDARIO,
@@ -9,6 +9,7 @@ import {
   ETIQUETA,
   MENSAJE_ERROR,
 } from "@/app/componentes/estilos";
+import { aFechaISO, aMarca, ahoraBogota, formatearDia, formatearHora } from "@/lib/fechas";
 import {
   validarCedula,
   validarCorreo,
@@ -17,10 +18,16 @@ import {
   validarTelefono,
 } from "@/lib/validaciones";
 import { finalizarVisitaLocal } from "@/lib/offline/acciones-locales";
+import {
+  HORAS_EVENTO,
+  MINUTOS_EVENTO,
+  interpretarProximaVisita,
+  type Visita,
+} from "@/lib/visitas";
 import { LienzoFirma, type LienzoFirmaRef } from "./lienzo-firma";
 
 type Datos = { nombre: string; cedula: string; correo: string; telefono: string };
-type Errores = Partial<Record<keyof Datos | "pendientes", string>>;
+type Errores = Partial<Record<keyof Datos | "pendientes" | "proxima", string>>;
 
 const VALIDADORES: Record<keyof Datos, (v: string) => string | null> = {
   nombre: validarNombreRecibe,
@@ -29,17 +36,54 @@ const VALIDADORES: Record<keyof Datos, (v: string) => string | null> = {
   telefono: validarTelefono,
 };
 
+const dos = (n: number) => String(n).padStart(2, "0");
+const FRANJAS = HORAS_EVENTO.flatMap((h) => MINUTOS_EVENTO.map((m) => ({ valor: `${h}:${m}`, texto: `${dos(h)}:${dos(m)}` })));
+
+function franja(texto: string | null): string {
+  const marca = aMarca(texto);
+  if (marca === null) return "5:0";
+  const d = new Date(marca);
+  return `${d.getUTCHours()}:${d.getUTCMinutes() >= 30 ? 30 : 0}`;
+}
+
+function rango(inicio: number | null, fin: number | null): string {
+  if (inicio === null) return "Sin fecha";
+  const dia = formatearDia(inicio);
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} · ${formatearHora(inicio)}${fin !== null ? ` a ${formatearHora(fin)}` : ""}`;
+}
+
 /** Cierre de la visita: Habeas Data → datos de quien recibe → firma. */
-export function FlujoCierre({ visitaId }: { visitaId: number }) {
+export function FlujoCierre({ visita }: { visita: Visita }) {
+  const visitaId = visita.id;
   const [paso, setPaso] = useState<"habeas" | "datos" | "firma">("habeas");
   const [pendientes, setPendientes] = useState<boolean | null>(null);
   const [datos, setDatos] = useState<Datos>({ nombre: "", cedula: "", correo: "", telefono: "" });
+  const [proximaFecha, setProximaFecha] = useState("");
+  const [horaInicio, setHoraInicio] = useState(() => franja(visita.fecha_hora_inicio));
+  const [horaFin, setHoraFin] = useState(() => franja(visita.fecha_hora_fin));
   const [errores, setErrores] = useState<Errores>({});
   const [error, setError] = useState<string | null>(null);
+  const [cruces, setCruces] = useState<string[]>([]);
   const [firmaVacia, setFirmaVacia] = useState(true);
   const [pendiente, iniciar] = useTransition();
   const firma = useRef<LienzoFirmaRef>(null);
   const id = useId();
+
+  const hoy = aFechaISO(ahoraBogota());
+  const [hi, mi] = horaInicio.split(":").map(Number);
+  const [hf, mf] = horaFin.split(":").map(Number);
+  const entradaProxima = {
+    fecha: proximaFecha,
+    horaInicio: hi,
+    minutoInicio: mi,
+    horaFin: hf,
+    minutoFin: mf,
+  };
+  const previaProxima =
+    pendientes === true && proximaFecha.trim() !== ""
+      ? interpretarProximaVisita(entradaProxima, visita, ahoraBogota())
+      : null;
+  const nuevaProxima = previaProxima?.ok && previaProxima.agendada ? rango(previaProxima.inicio, previaProxima.fin) : null;
 
   function validarDatos(): Errores {
     const nuevos: Errores = {};
@@ -49,6 +93,10 @@ export function FlujoCierre({ visitaId }: { visitaId: number }) {
     }
     if (pendientes === null) {
       nuevos.pendientes = "Indica si se terminó todo o si quedaron pendientes que requieran otra visita.";
+    }
+    if (pendientes === true && proximaFecha.trim() !== "") {
+      const r = interpretarProximaVisita(entradaProxima, visita, ahoraBogota());
+      if (!r.ok) nuevos.proxima = r.error;
     }
     return nuevos;
   }
@@ -136,6 +184,86 @@ export function FlujoCierre({ visitaId }: { visitaId: number }) {
           )}
         </fieldset>
 
+        {pendientes === true && (
+          <fieldset className="flex flex-col gap-4 rounded-md border border-sage-300 bg-sage-50 p-4">
+            <legend className={`${ETIQUETA} flex items-center gap-2 px-1`}>
+              <CalendarClock size={18} strokeWidth={1.75} aria-hidden="true" className="text-sage-700" />
+              Agendar la próxima visita
+            </legend>
+            <p className="text-sm leading-relaxed text-texto">
+              Recomendado: acuerda con el cliente la fecha de regreso. Si dejas la fecha vacía, el cierre sigue igual que ahora y coordinación agenda después.
+            </p>
+            <div className="flex flex-col gap-2">
+              <label htmlFor={`${id}-proxima-fecha`} className={ETIQUETA}>
+                Fecha acordada con el cliente
+              </label>
+              <input
+                id={`${id}-proxima-fecha`}
+                type="date"
+                className={CAMPO}
+                value={proximaFecha}
+                min={hoy}
+                onChange={(e) => {
+                  setProximaFecha(e.target.value);
+                  setErrores((prev) => ({ ...prev, proxima: undefined }));
+                }}
+                aria-invalid={errores.proxima ? true : undefined}
+                aria-describedby={errores.proxima ? `${id}-proxima-error` : undefined}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <label htmlFor={`${id}-proxima-hi`} className={ETIQUETA}>
+                  Desde
+                </label>
+                <select
+                  id={`${id}-proxima-hi`}
+                  className={CAMPO}
+                  value={horaInicio}
+                  onChange={(e) => setHoraInicio(e.target.value)}
+                >
+                  {FRANJAS.map((f) => (
+                    <option key={f.valor} value={f.valor}>
+                      {f.texto}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <label htmlFor={`${id}-proxima-hf`} className={ETIQUETA}>
+                  Hasta
+                </label>
+                <select
+                  id={`${id}-proxima-hf`}
+                  className={CAMPO}
+                  value={horaFin}
+                  onChange={(e) => setHoraFin(e.target.value)}
+                >
+                  {FRANJAS.map((f) => (
+                    <option key={f.valor} value={f.valor}>
+                      {f.texto}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {nuevaProxima && (
+              <div className="flex items-center gap-3 rounded-md border border-navy-700/25 bg-navy-50 px-4 py-3 text-sm">
+                <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-navy-700" />
+                <div className="min-w-0">
+                  <p className="text-texto-suave">Próxima visita</p>
+                  <p className="font-medium text-texto-fuerte">{nuevaProxima}</p>
+                </div>
+              </div>
+            )}
+            {errores.proxima && (
+              <p id={`${id}-proxima-error`} className="text-sm font-medium text-danger">
+                {errores.proxima}
+              </p>
+            )}
+          </fieldset>
+        )}
+
         <Campo id={`${id}-nombre`} etiqueta="Nombre completo de quien recibe" error={errores.nombre}>
           {(props) => (
             <input
@@ -204,10 +332,19 @@ export function FlujoCierre({ visitaId }: { visitaId: number }) {
       </p>
       <LienzoFirma ref={firma} etiqueta={`Firma de ${datos.nombre.trim()}`} alCambiar={setFirmaVacia} />
       {error && (
-        <p role="alert" className={MENSAJE_ERROR}>
-          <CircleAlert size={18} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0" />
-          {error}
-        </p>
+        <div role="alert" className={`${MENSAJE_ERROR} flex-col`}>
+          <p className="flex items-start gap-3">
+            <CircleAlert size={18} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0" />
+            {error}
+          </p>
+          {cruces.length > 0 && (
+            <ul className="ml-8 list-disc font-normal">
+              {cruces.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       <div className="flex flex-col-reverse gap-3 sm:flex-row">
         <button type="button" className={BOTON_SECUNDARIO} onClick={() => setPaso("datos")} disabled={pendiente}>
@@ -227,13 +364,27 @@ export function FlujoCierre({ visitaId }: { visitaId: number }) {
             }
             iniciar(async () => {
               setError(null);
+              setCruces([]);
+              const agendaProxima = pendientes === true && proximaFecha.trim() !== "";
               const r = await finalizarVisitaLocal({
                 visitaId,
                 entregaParcial: pendientes,
                 ...datos,
                 firmaBase64: base64,
+                ...(agendaProxima
+                  ? {
+                      proximaFecha,
+                      proximaHoraInicio: hi,
+                      proximaMinutoInicio: mi,
+                      proximaHoraFin: hf,
+                      proximaMinutoFin: mf,
+                    }
+                  : {}),
               });
-              if (!r.ok) setError(r.error);
+              if (!r.ok) {
+                setError(r.error);
+                setCruces(r.cruces ?? []);
+              }
             });
           }}
         >

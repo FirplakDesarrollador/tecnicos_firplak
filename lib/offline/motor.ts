@@ -241,6 +241,15 @@ async function alCompletar(
         : snap.visitas.map((visita) => (visita.id === idLocal ? { ...visita, id: idRemoto } : visita));
       cambio = true;
     }
+    if (item.operacion.tipo === "finalizar_visita" && item.operacion.idLocalNueva && extra.idRemoto) {
+      const idLocal = item.operacion.idLocalNueva;
+      const idRemoto = extra.idRemoto;
+      const yaEsta = snap.visitas.some((visita) => visita.id === idRemoto);
+      snap.visitas = yaEsta
+        ? snap.visitas.filter((visita) => visita.id !== idLocal)
+        : snap.visitas.map((visita) => (visita.id === idLocal ? { ...visita, id: idRemoto } : visita));
+      cambio = true;
+    }
     if (item.operacion.tipo === "guardar_comentario" && extra.urls) {
       const op = item.operacion;
       const urls = extra.urls;

@@ -81,7 +81,7 @@ export function aplicarOperacion(snap: Instantanea, op: Operacion): Instantanea 
         (d) => d !== op.defectoId,
       );
       break;
-    case "finalizar_visita":
+    case "finalizar_visita": {
       visita.estado = false;
       visita.reagendado = false;
       visita.ocurriendo = false;
@@ -91,7 +91,53 @@ export function aplicarOperacion(snap: Instantanea, op: Operacion): Instantanea 
       visita.cedula_persona_recibe = op.cedula;
       visita.correo_persona_recibe = op.correo;
       visita.telefono_persona_recibe = op.telefono;
+      if (op.idLocalNueva && op.proximaInicio && op.proximaFin) {
+        const observacion = {
+          id: -Math.abs(op.idLocalNueva),
+          created_at: op.fechaHoraFinReal,
+          contenido: op.proximaContenido ?? "",
+          documentos: [],
+          tipo: "motivo_cancelacion_visita",
+          display_name: null,
+        };
+        const detalle = visita.detalle_servicio
+          ? {
+              ...visita.detalle_servicio,
+              observaciones: [
+                observacion,
+                ...visita.detalle_servicio.observaciones.filter((o) => o.id !== observacion.id),
+              ],
+            }
+          : visita.detalle_servicio;
+        const nueva: Visita = {
+          ...visita,
+          id: op.idLocalNueva,
+          estado: true,
+          reagendado: false,
+          ocurriendo: false,
+          nombre: "servicio",
+          fecha_hora_inicio: op.proximaInicio,
+          fecha_hora_fin: op.proximaFin,
+          fecha_hora_inicio_real: null,
+          fecha_hora_fin_real: null,
+          entrega_parcial: false,
+          created_at: op.fechaHoraFinReal,
+          diagnostico_servicio: null,
+          documentos_diagnostico: null,
+          trabajo_realizado_servicio: null,
+          documentos_trabajo_realizado: null,
+          nombre_persona_recibe: null,
+          telefono_persona_recibe: null,
+          cedula_persona_recibe: null,
+          correo_persona_recibe: null,
+          detalle_servicio: detalle,
+        };
+        visita.detalle_servicio = detalle;
+        siguiente.visitas = siguiente.visitas.filter((v) => v.id !== op.idLocalNueva);
+        siguiente.visitas.push(nueva);
+      }
       break;
+    }
     case "reprogramar_visita": {
       const observacion = {
         id: -Math.abs(op.idLocal),
@@ -218,6 +264,7 @@ export function idsPendientes(ops: Operacion[]): { toca: Set<number>; elimina: S
       if (op.idLocalNuevo) toca.add(op.idLocalNuevo);
     }
     if (op.tipo === "reprogramar_visita") toca.add(op.idLocal);
+    if (op.tipo === "finalizar_visita" && op.idLocalNueva) toca.add(op.idLocalNueva);
     toca.add(visitaDeOperacion(op));
   }
   return { toca, elimina };

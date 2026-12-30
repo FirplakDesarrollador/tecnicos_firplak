@@ -52,7 +52,9 @@ export function claveLocal(idLocal: number): string {
 }
 
 export function visitasDe(op: Operacion): number[] {
-  return op.tipo === "reprogramar_visita" ? [op.visitaId, op.idLocal] : [visitaDeOperacion(op)];
+  if (op.tipo === "reprogramar_visita") return [op.visitaId, op.idLocal];
+  if (op.tipo === "finalizar_visita" && op.idLocalNueva) return [op.visitaId, op.idLocalNueva];
+  return [visitaDeOperacion(op)];
 }
 
 export type ExtraCompletado = { idRemoto?: number; urls?: string[] };
@@ -144,12 +146,20 @@ async function ejecutar(
     case "quitar_defecto":
       return adaptar(await opts.transporte.quitarDefecto(op));
     case "finalizar_visita": {
+      if (item.avance.visitaIdRemota) return { ok: true, extra: { idRemoto: item.avance.visitaIdRemota } };
       const archivo = await opts.leerArchivo(op.firmaArchivoId);
       if (!archivo) {
         return { ok: false, error: "No está la firma en este dispositivo. No se envió el cierre.", transitorio: false };
       }
       const firma = (await archivo.blob.text()).trim();
-      return adaptar(await opts.transporte.finalizarVisita(op, firma));
+      const paso = await opts.transporte.finalizarVisita(op, firma);
+      if (!paso.ok) return paso;
+      if (paso.idRemoto) {
+        const conAvance: ItemCola = { ...item, avance: { ...item.avance, visitaIdRemota: paso.idRemoto }, ultimoError: null };
+        await opts.guardarItem(conAvance);
+        actualizar(conAvance);
+      }
+      return { ok: true, extra: { idRemoto: paso.idRemoto } };
     }
     case "crear_evento": {
       if (item.avance.eventoIdRemoto) return { ok: true, extra: { idRemoto: item.avance.eventoIdRemoto } };

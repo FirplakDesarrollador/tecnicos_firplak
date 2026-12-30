@@ -18,6 +18,8 @@ import {
   filtrarHistorial,
   horasSeCruzan,
   iniciaPor,
+  interpretarProximaVisita,
+  interpretarReprogramacion,
   pasoVisita,
   rutaDocumento,
   urlDocumentoValida,
@@ -305,6 +307,39 @@ describe("firma", () => {
     expect(validarFirma("iVBORw0KGgoAAAANSUhEUg==")).toBeNull();
     expect(validarFirma("data:image/png;base64,iVBORw0KGgo=")).not.toBeNull();
     expect(validarFirma("")).not.toBeNull();
+  });
+});
+
+describe("próxima visita al cerrar con pendientes", () => {
+  const actual = { fecha_hora_inicio: "2026-12-17T08:00:00", fecha_hora_fin: "2026-12-17T10:00:00" };
+  const ahora = ahoraBogota(Date.parse("2026-12-17T18:00:00.000Z"));
+
+  it("sin fecha no agenda y el cierre queda como hoy", () => {
+    expect(interpretarProximaVisita({ fecha: "" }, actual, ahora)).toEqual({ ok: true, agendada: false });
+    expect(interpretarProximaVisita(null, actual, ahora)).toEqual({ ok: true, agendada: false });
+  });
+
+  it("reusa las mismas reglas de franja que reprogramar", () => {
+    const entrada = {
+      motivo: "El sitio no está listo",
+      observacion: "Falta el trabajo eléctrico del cliente.",
+      fecha: "2026-12-19",
+      horaInicio: 10,
+      minutoInicio: 0,
+      horaFin: 12,
+      minutoFin: 0,
+    };
+    const repro = interpretarReprogramacion(entrada, actual, ahora);
+    const proxima = interpretarProximaVisita(entrada, actual, ahora);
+    expect(repro.ok).toBe(true);
+    expect(proxima.ok).toBe(true);
+    if (repro.ok && proxima.ok && proxima.agendada) {
+      expect(proxima.inicio).toBe(repro.inicio);
+      expect(proxima.fin).toBe(repro.fin);
+      expect(proxima.contenido).toContain("Quedaron pendientes. Próxima visita:");
+    }
+    expect(interpretarProximaVisita({ ...entrada, fecha: "2026-12-16" }, actual, ahora).ok).toBe(false);
+    expect(interpretarProximaVisita({ ...entrada, horaFin: 10, minutoFin: 0 }, actual, ahora).ok).toBe(false);
   });
 });
 

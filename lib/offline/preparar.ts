@@ -17,6 +17,7 @@ import {
   describirCruce,
   esGarantia,
   interpretarEvento,
+  interpretarProximaVisita,
   interpretarReprogramacion,
   otraVisitaEnCurso,
   puedeReprogramar,
@@ -48,6 +49,11 @@ export type EntradaLocal =
       correo: string;
       telefono: string;
       firmaBase64: string;
+      proximaFecha?: string | null;
+      proximaHoraInicio?: number;
+      proximaMinutoInicio?: number;
+      proximaHoraFin?: number;
+      proximaMinutoFin?: number;
     }
   | { tipo: "crear_evento"; evento: EntradaEvento }
   | { tipo: "eliminar_evento"; visitaId: number; fecha?: string | null; soloEsteDia?: boolean }
@@ -215,9 +221,40 @@ export function preparar(
       if (paso !== "finalizar" || visita.servicio_id === null) {
         return { ok: false, error: "La visita todavía no se puede finalizar." };
       }
+      const proxima =
+        entrada.entregaParcial === true
+          ? interpretarProximaVisita(
+              {
+                fecha: entrada.proximaFecha ?? "",
+                horaInicio: entrada.proximaHoraInicio,
+                minutoInicio: entrada.proximaMinutoInicio,
+                horaFin: entrada.proximaHoraFin,
+                minutoFin: entrada.proximaMinutoFin,
+              },
+              visita,
+              ahora,
+            )
+          : { ok: true as const, agendada: false as const };
+      if (!proxima.ok) return proxima;
+      if (proxima.agendada) {
+        const cruces = conflictosEvento(
+          { recurrente: false, inicio: proxima.inicio, fin: proxima.fin, dias: [] },
+          visitas.filter((v) => v.estado && v.tecnico_id === tecnico.id && v.id !== visita.id),
+        );
+        if (cruces.length > 0) {
+          return {
+            ok: false,
+            error: "No se puede agendar la próxima visita en esa franja porque se cruza con estos eventos de tu agenda:",
+            cruces: cruces.map(describirCruce),
+          };
+        }
+      }
+      const minimo = visitas.reduce((m, v) => Math.min(m, v.id), 0);
       return {
         ok: true,
-        mensaje: "Finalizaste la visita.",
+        mensaje: proxima.agendada
+          ? "Finalizaste la visita. La próxima quedó agendada."
+          : "Finalizaste la visita.",
         firmaBase64: entrada.firmaBase64,
         operacion: {
           tipo: "finalizar_visita",
@@ -229,6 +266,19 @@ export function preparar(
           telefono: entrada.telefono.trim(),
           firmaArchivoId: nuevoId(),
           fechaHoraFinReal: aTextoBase(ahora),
+          ...(proxima.agendada
+            ? {
+                idLocalNueva: minimo < 0 ? minimo - 1 : -1,
+                proximaFecha: (entrada.proximaFecha ?? "").trim(),
+                proximaHoraInicio: entrada.proximaHoraInicio,
+                proximaMinutoInicio: entrada.proximaMinutoInicio,
+                proximaHoraFin: entrada.proximaHoraFin,
+                proximaMinutoFin: entrada.proximaMinutoFin,
+                proximaInicio: aTextoBase(proxima.inicio),
+                proximaFin: aTextoBase(proxima.fin),
+                proximaContenido: proxima.contenido,
+              }
+            : {}),
         },
       };
     }

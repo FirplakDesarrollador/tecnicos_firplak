@@ -35,6 +35,7 @@ import {
   planDesbloquearDia,
   esGarantia,
   interpretarEvento,
+  interpretarProximaVisita,
   interpretarReprogramacion,
   otraVisitaEnCurso,
   puedeReprogramar,
@@ -310,6 +311,11 @@ export async function finalizarVisita(entrada: {
   correo: string;
   telefono: string;
   firmaBase64: string;
+  proximaFecha?: string | null;
+  proximaHoraInicio?: number;
+  proximaMinutoInicio?: number;
+  proximaHoraFin?: number;
+  proximaMinutoFin?: number;
 }): Promise<ResultadoAccion> {
   const tecnico = await tecnicoQueGestiona();
   if (typeof tecnico === "string") return responderTecnico(tecnico) ?? falloRed();
@@ -331,11 +337,39 @@ export async function finalizarVisita(entrada: {
   const cargada = await visitaDelTecnico(entrada.visitaId, tecnico);
   if (typeof cargada === "string") return { ok: false, error: cargada, transitorio: cargada === ERROR_CONEXION };
   const { visita, paso } = cargada;
-  if (paso !== "finalizar" || visita.servicio_id === null) {
-    if (!visita.estado && !visita.ocurriendo && !vacio(visita.fecha_hora_fin_real)) {
-      return { ok: true, mensaje: "Finalizaste la visita." };
-    }
+  const yaCerrada = !visita.estado && !visita.ocurriendo && !vacio(visita.fecha_hora_fin_real);
+  if ((paso !== "finalizar" || visita.servicio_id === null) && !yaCerrada) {
     return { ok: false, error: "La visita todavía no se puede finalizar." };
+  }
+  if (visita.servicio_id === null) {
+    return { ok: false, error: "La visita todavía no se puede finalizar." };
+  }
+
+  const ahora = ahoraBogota();
+  const proxima =
+    entrada.entregaParcial === true
+      ? interpretarProximaVisita(
+          {
+            fecha: entrada.proximaFecha ?? "",
+            horaInicio: entrada.proximaHoraInicio,
+            minutoInicio: entrada.proximaMinutoInicio,
+            horaFin: entrada.proximaHoraFin,
+            minutoFin: entrada.proximaMinutoFin,
+          },
+          yaCerrada ? { fecha_hora_inicio: null, fecha_hora_fin: null } : visita,
+          yaCerrada ? Number.NEGATIVE_INFINITY : ahora,
+        )
+      : { ok: true as const, agendada: false as const };
+  if (!proxima.ok) return proxima;
+
+  if (yaCerrada) {
+    if (!proxima.agendada) return { ok: true, mensaje: "Finalizaste la visita." };
+    return agendarProximaTrasCierre(tecnico, visita, proxima.inicio, proxima.fin, proxima.contenido, ahora);
+  }
+
+  if (proxima.agendada) {
+    const conflicto = await conflictoProximaVisita(tecnico.id, visita.id, proxima.inicio, proxima.fin);
+    if (conflicto) return conflicto;
   }
 
   const supabase = await createClient();
@@ -366,7 +400,7 @@ export async function finalizarVisita(entrada: {
     .update({
       estado: false,
       reagendado: false,
-      fecha_hora_fin_real: aTextoBase(ahoraBogota()),
+      fecha_hora_fin_real: aTextoBase(ahora),
       ocurriendo: false,
       entrega_parcial: entrada.entregaParcial,
     })
@@ -382,8 +416,88 @@ export async function finalizarVisita(entrada: {
     };
   }
 
-  refrescar();
-  return { ok: true, mensaje: "Finalizaste la visita." };
+  if (!proxima.agendada) {
+    refrescar();
+    return { ok: true, mensaje: "Finalizaste la visita." };
+  }
+  return agendarProximaTrasCierre(tecnico, visita, proxima.inicio, proxima.fin, proxima.contenido, ahora);
+}
+
+async function conflictoProximaVisita(
+  tecnicoId: number,
+  visitaId: number,
+  inicio: number,
+  fin: number,
+  ignorarId?: number,
+): Promise<ResultadoAccion | null> {
+  const abiertas = await listarVisitasAbiertas(tecnicoId);
+  if (abiertas.error !== null) return falloRed();
+  const cruces = conflictosEvento(
+    { recurrente: false, inicio, fin, dias: [] },
+    abiertas.datos.filter((v) => v.id !== visitaId && v.id !== ignorarId),
+  );
+  if (cruces.length === 0) return null;
+  return {
+    ok: false,
+    error: "No se puede agendar la próxima visita en esa franja porque se cruza con estos eventos de tu agenda:",
+    cruces: cruces.map(describirCruce),
+  };
+}
+
+/**
+ * Tras cerrar con pendientes: comentario del mismo tipo que la reprogramación y
+ * visita nueva como `crearVisitaNueva`. Reintentar no duplica. La visita cerrada
+ * conserva la firma y `reagendado = false`.
+ */
+async function agendarProximaTrasCierre(
+  tecnico: Tecnico,
+  visita: Visita,
+  inicio: number,
+  fin: number,
+  contenido: string,
+  ahora: number,
+): Promise<ResultadoAccion> {
+  const servicioId = visita.servicio_id!;
+  const ya = await buscarVisitaNueva(servicioId, tecnico.id, visita.id, inicio, fin);
+  if (ya === "error") return falloRed();
+  if (ya !== null) {
+    refrescar();
+    return { ok: true, mensaje: "Finalizaste la visita. La próxima quedó agendada.", id: ya };
+  }
+
+  const conflicto = await conflictoProximaVisita(tecnico.id, visita.id, inicio, fin);
+  if (conflicto) return conflicto;
+
+  const supabase = await createClient();
+  const { data: repetido, error: errorRepetido } = await supabase
+    .from("Comentarios")
+    .select("id")
+    .eq("visita_id", visita.id)
+    .eq("tipo", "motivo_cancelacion_visita")
+    .eq("contenido", contenido)
+    .limit(1);
+  if (errorRepetido) return falloRed();
+  if (!repetido?.length) {
+    const { data: comentario, error: errorComentario } = await supabase
+      .from("Comentarios")
+      .insert({
+        servicio_id: servicioId,
+        contenido,
+        documentos: [],
+        visita_id: visita.id,
+        tipo: "motivo_cancelacion_visita",
+        usuario_id: tecnico.id,
+        created_at: aTextoBase(ahora),
+      })
+      .select("id");
+    if (errorComentario || !comentario?.length) return falloRed();
+  }
+
+  const creada = await crearVisitaNueva(tecnico, servicioId, visita.id, inicio, fin, {
+    ok: "Finalizaste la visita. La próxima quedó agendada.",
+    error: "Se cerró la visita, pero no se pudo crear la próxima. Se reintentará al sincronizar.",
+  });
+  return creada;
 }
 
 /* ---------------- Eventos personales ---------------- */
@@ -858,12 +972,16 @@ async function crearVisitaNueva(
   visitaAnterior: number,
   inicio: number,
   fin: number,
+  mensajes: { ok: string; error: string } = {
+    ok: MENSAJE_REPROGRAMADA,
+    error: "Se canceló la visita, pero no se pudo crear la nueva. Se reintentará al sincronizar.",
+  },
 ): Promise<ResultadoAccion> {
   const ya = await buscarVisitaNueva(servicioId, tecnico.id, visitaAnterior, inicio, fin);
   if (ya === "error") return falloRed();
   if (ya !== null) {
     refrescar();
-    return { ok: true, mensaje: MENSAJE_REPROGRAMADA, id: ya };
+    return { ok: true, mensaje: mensajes.ok, id: ya };
   }
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -886,10 +1004,10 @@ async function crearVisitaNueva(
   if (error || !data?.length) {
     return {
       ok: false,
-      error: "Se canceló la visita, pero no se pudo crear la nueva. Se reintentará al sincronizar.",
+      error: mensajes.error,
       transitorio: true,
     };
   }
   refrescar();
-  return { ok: true, mensaje: MENSAJE_REPROGRAMADA, id: Number(data[0].id) };
+  return { ok: true, mensaje: mensajes.ok, id: Number(data[0].id) };
 }
